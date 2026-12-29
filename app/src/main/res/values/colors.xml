@@ -1,0 +1,28 @@
+<resources>
+    <color name="bg_root">#090D16</color>
+    <color name="bg_card">#12192A</color>
+    <color name="bg_card_stroke">#1F2B45</color>
+    <color name="bg_surface">#1A233A</color>
+    <color name="bg_surface_pressed">#243152</color>
+
+    <color name="accent_primary">#5B9BFF</color>
+    <color name="accent_primary_dim">#225B9BFF</color>
+    <color name="accent_teal">#00D4AA</color>
+    <color name="accent_teal_dim">#2200D4AA</color>
+    <color name="accent_rose">#FF6B8A</color>
+    <color name="accent_rose_dim">#26FF6B8A</color>
+    <color name="accent_amber">#FFB648</color>
+    <color name="accent_amber_dim">#24FFB648</color>
+    <color name="accent_violet">#9D7CFF</color>
+
+    <color name="text_primary">#F4F7FF</color>
+    <color name="text_secondary">#9AA8C7</color>
+    <color name="text_muted">#667494</color>
+
+    <color name="status_active">#00D4AA</color>
+    <color name="status_inactive">#FF6B8A</color>
+    <color name="overlay_panel_bg">#EE0E1525</color>
+    <color name="overlay_stroke">#445B9BFF</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>
