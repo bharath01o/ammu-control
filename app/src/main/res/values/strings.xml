@@ -1,4 +1,0 @@
-<resources>
-    <string name="app_name">ammu</string>
-    <string name="accessibility_desc">Runs simple local controls for ammu like Home, Back, Recents, Notifications, and swipe gestures.</string>
-</resources>
