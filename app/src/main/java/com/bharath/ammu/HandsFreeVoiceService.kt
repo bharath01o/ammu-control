@@ -167,7 +167,7 @@ class HandsFreeVoiceService : Service() {
                         // STRICT WAKE-WORD GATE: ignore all unrelated voices/sounds completely
                         val scores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
                         val topScore = scores?.firstOrNull() ?: 1.0f
-                        val isNearVoice = peakRmsDb >= 3.5f || peakRmsDb == -20f
+                        val isNearVoice = peakRmsDb >= prefs.noiseGateRmsDb || peakRmsDb == -20f
                         val wakeCandidate = matches.firstOrNull { findWakeMatch(it) != null }
                         val topRaw = matches.firstOrNull().orEmpty().trim()
                         val fillerWords = setOf(
@@ -177,7 +177,7 @@ class HandsFreeVoiceService : Service() {
                         val isFillerOnly = topRaw.lowercase(Locale.getDefault()) in fillerWords
                         val chosen = when {
                             wakeCandidate != null -> wakeCandidate.trim()
-                            isArmed && isNearVoice && topScore >= 0.45f && !isFillerOnly -> topRaw
+                            isArmed && isNearVoice && topScore >= (prefs.minConfidencePct / 100f) && !isFillerOnly -> topRaw
                             else -> ""
                         }
                         if (chosen.isNotEmpty()) {
@@ -447,6 +447,7 @@ class HandsFreeVoiceService : Service() {
         val memory = JarvisMemory(this)
         val phone = PhoneController(this)
         val muse = MuseLocalPack(this)
+        val device = JarvisDevicePack(this)
 
         if (chain.size == 1) {
             when (val single = chain.first()) {
@@ -561,6 +562,27 @@ class HandsFreeVoiceService : Service() {
                     Toast.makeText(this, "Cleared all memories", Toast.LENGTH_SHORT).show()
                     return false
                 }
+                VoiceIntent.FlashlightOn -> { svc?.speakIfEnabled(device.setFlashlight(true)); return false }
+                VoiceIntent.FlashlightOff -> { svc?.speakIfEnabled(device.setFlashlight(false)); return false }
+                VoiceIntent.VolumeUp -> { svc?.speakIfEnabled(device.adjustVolume("up")); return false }
+                VoiceIntent.VolumeDown -> { svc?.speakIfEnabled(device.adjustVolume("down")); return false }
+                VoiceIntent.VolumeMute -> { svc?.speakIfEnabled(device.adjustVolume("mute")); return false }
+                VoiceIntent.VolumeMax -> { svc?.speakIfEnabled(device.adjustVolume("max")); return false }
+                VoiceIntent.BatteryStatus -> { val m = device.batteryStatus(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                VoiceIntent.CurrentTime -> { val m = device.currentTime(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                VoiceIntent.CurrentDate -> { val m = device.currentDate(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                is VoiceIntent.SetTimerMinutes -> { val m = device.scheduleTimerMinutes(single.minutes, single.label); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                VoiceIntent.TimeLeftOnTimer -> { val m = device.timeLeftOnTimer(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                is VoiceIntent.SetAlarmClock -> { val m = device.setSystemAlarm(single.hour, single.minute, single.label); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                is VoiceIntent.Calculate -> { val m = device.calculateOrConvert(single.expression); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
+                is VoiceIntent.LogHabit -> { val m = device.logHabit(single.name); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                VoiceIntent.ListHabits -> { val m = device.listHabits(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
+                is VoiceIntent.AddBill -> { val m = device.addBill(single.name, single.amount); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                VoiceIntent.ListBills -> { val m = device.listBills(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
+                is VoiceIntent.SetRoutine -> { val m = device.applyRoutine(single.mode); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                VoiceIntent.ReadClipboard -> { val m = device.readClipboard(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
+                is VoiceIntent.TranslatePhrase -> { val m = device.translatePhrase(single.phrase, single.lang); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
+                is VoiceIntent.SendDraft -> { val m = device.openQuickSendDraft(single.app, single.contact, single.message); svc?.speakIfEnabled(m); return false }
                 is VoiceIntent.LogExpense -> {
                     val msg = muse.logExpense(single.amount, single.note)
                     svc?.speakIfEnabled(msg)
