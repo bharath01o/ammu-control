@@ -146,7 +146,7 @@ object VoiceCommandParser {
         )?.let { return VoiceIntent.OpenWebsite(it) }
 
         // 3d. Direct domain spoke (e.g., "open example.com")
-        val domainPattern = Regex("^(?:open|visit|launch)\s+([a-z0-9-]+\.[a-z]{2,}(?:/\S*)?)$", RegexOption.IGNORE_CASE)
+                val domainPattern = Regex("^(?:open|visit|launch)\\s+([a-z0-9-]+\\.[a-z]{2,}(?:/\\S*)?)$", RegexOption.IGNORE_CASE)
         domainPattern.find(cleaned)?.let { m ->
             return VoiceIntent.OpenWebsite(m.groupValues[1])
         }
