@@ -430,6 +430,7 @@ class HandsFreeVoiceService : Service() {
         val svc = QuickControlService.instance
         val memory = JarvisMemory(this)
         val phone = PhoneController(this)
+        val muse = MuseLocalPack(this)
 
         if (chain.size == 1) {
             when (val single = chain.first()) {
@@ -543,6 +544,65 @@ class HandsFreeVoiceService : Service() {
                     svc?.speakIfEnabled("Cleared all saved memories.")
                     Toast.makeText(this, "Cleared all memories", Toast.LENGTH_SHORT).show()
                     return false
+                }
+                is VoiceIntent.LogExpense -> {
+                    val msg = muse.logExpense(single.amount, single.note)
+                    svc?.speakIfEnabled(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    return false
+                }
+                VoiceIntent.ShowSpending -> {
+                    val msg = muse.spendingSummary()
+                    svc?.speakIfEnabled(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    return false
+                }
+                VoiceIntent.ClearExpenses -> {
+                    val msg = muse.clearExpenses()
+                    svc?.speakIfEnabled(msg)
+                    return false
+                }
+                is VoiceIntent.AddSubscription -> {
+                    val msg = muse.addSubscription(single.name, single.amount)
+                    svc?.speakIfEnabled(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    return false
+                }
+                VoiceIntent.ListSubscriptions -> {
+                    val msg = muse.subscriptionsSummary()
+                    svc?.speakIfEnabled(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    return false
+                }
+                is VoiceIntent.AddReminder -> {
+                    val msg = muse.addReminder(single.text)
+                    svc?.speakIfEnabled(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    return false
+                }
+                VoiceIntent.ListReminders -> {
+                    val msg = muse.remindersSummary()
+                    svc?.speakIfEnabled(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    return false
+                }
+                VoiceIntent.ClearReminders -> {
+                    val msg = muse.clearReminders()
+                    svc?.speakIfEnabled(msg)
+                    return false
+                }
+                VoiceIntent.DailyBriefing -> {
+                    val msg = muse.buildBriefing(memory, phone)
+                    svc?.speakIfEnabled(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    return false
+                }
+                is VoiceIntent.ShopOnApp -> {
+                    val msg = muse.openCommerceSearch(single.platform, single.query)
+                    svc?.speakIfEnabled(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    armForAppControl(single.platform.replaceFirstChar { it.uppercase() })
+                    return true
                 }
                 is VoiceIntent.InstallApp -> {
                     AppLauncher(this).openPlayStoreSearch(single.appName)
