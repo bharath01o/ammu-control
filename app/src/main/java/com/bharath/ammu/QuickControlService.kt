@@ -263,7 +263,7 @@ class QuickControlService : AccessibilityService() {
                 is VoiceIntent.BuildWebsite -> {
                     val site = SiteBuilderEngine.generateAndSave(this, cmd.description)
                     SiteBuilderEngine.openInBrowser(this, site.file)
-                    recordLog("Built ${site.templateName}:${site.file.name}", true)
+                    recordLog("Built ${site.templateName}: ${site.file.name}", true)
                     speakIfEnabled("Built your ${site.templateName} and opening it now")
                     delayMs = 1600L
                 }
@@ -271,8 +271,8 @@ class QuickControlService : AccessibilityService() {
                     val editor = launcher.findCodeEditorApp()
                     if (editor != null) {
                         launcher.launch(editor)
-                        recordLog("Opened ${editor.label} to build${cmd.description}", true)
-                        speakIfEnabled("Opening ${editor.label} to build${cmd.description}")
+                        recordLog("Opened ${editor.label} to build ${cmd.description}", true)
+                        speakIfEnabled("Opening ${editor.label} to build ${cmd.description}")
                     } else {
                         launcher.openPlayStoreSearch("Acode code editor")
                         recordLog("No code editor found; opening Play Store", true)
@@ -531,4 +531,104 @@ class QuickControlService : AccessibilityService() {
         MacroAction.SWIPE_LEFT -> swipeLeft()
         MacroAction.SWIPE_RIGHT -> swipeRight()
         MacroAction.DOUBLE_TAP -> doubleTapCenter()
-        MacroAction.DEL
+        MacroAction.DELAY -> true
+    }
+
+    fun runMacro(macro: ControlMacro) {
+        if (macro.steps.isEmpty()) return
+        stopMacro()
+        stopAutoScroll()
+        isMacroRunning = true
+
+        val queue = ArrayDeque<Pair<Int, MacroStep>>()
+        repeat(macro.repeatCount.coerceIn(1, 20)) { round ->
+            macro.steps.forEach { step -> queue.addLast((round + 1) to step) }
+        }
+        val totalSteps = queue.size
+        var completed = 0
+
+        recordLog("Macro started: ${macro.name}", true)
+        listeners.forEach { it.onMacroStateChanged(true, "Running ${macro.name}...") }
+
+        fun next() {
+            if (!isMacroRunning || queue.isEmpty()) {
+                val finishedNormally = isMacroRunning
+                isMacroRunning = false
+                macroRunnable = null
+                val msg = if (finishedNormally) "Finished ${macro.name}" else "Stopped"
+                recordLog(msg, true)
+                listeners.forEach { it.onMacroStateChanged(false, msg) }
+                return
+            }
+
+            val (round, step) = queue.removeFirst()
+            completed++
+            listeners.forEach {
+                it.onMacroStateChanged(
+                    true,
+                    "${macro.name} • Step $completed/$totalSteps (×$round)"
+                )
+            }
+
+            if (step.action != MacroAction.DELAY) {
+                executeAction(step.action)
+            }
+            val wait = step.delayMs.coerceIn(80L, 10000L)
+            val r = Runnable { next() }
+            macroRunnable = r
+            handler.postDelayed(r, wait)
+        }
+
+        val initial = Runnable { next() }
+        macroRunnable = initial
+        handler.postDelayed(initial, 200L)
+    }
+
+    fun stopMacro() {
+        macroRunnable?.let { handler.removeCallbacks(it) }
+        macroRunnable = null
+        if (isMacroRunning) {
+            isMacroRunning = false
+            listeners.forEach { it.onMacroStateChanged(false, "Macro stopped") }
+            recordLog("Macro stopped", true)
+        }
+    }
+
+    // --- Utilities ---
+
+    private fun triggerHaptic() {
+        if (!prefs.hapticsEnabled) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator?.vibrate(
+                    VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                val v = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                v?.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+            }
+        } catch (_: Exception) {
+            // Ignore haptic failure on devices without vibrator hardware.
+        }
+    }
+
+    private fun recordLog(label: String, success: Boolean) {
+        val entry = ActionLogEntry(
+            timestamp = timeFormat.format(Date()),
+            label = label,
+            success = success
+        )
+        val snapshot = synchronized(actionLog) {
+            actionLog.add(0, entry)
+            while (actionLog.size > MAX_LOG_SIZE) {
+                actionLog.removeAt(actionLog.lastIndex)
+            }
+            actionLog.toList()
+        }
+        handler.post {
+            listeners.forEach { it.onLogUpdated(snapshot) }
+        }
+    }
+}
