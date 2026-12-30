@@ -126,8 +126,13 @@ class FloatingOverlayService : Service(), QuickControlService.ServiceListener {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.bubbleX
-            y = prefs.bubbleY
+            val dm = resources.displayMetrics
+            x = if (prefs.bubbleX >= 0) {
+                prefs.bubbleX.coerceIn(0, (dm.widthPixels - sizePx).coerceAtLeast(0))
+            } else {
+                (dm.widthPixels - sizePx) / 2 // default: top center
+            }
+            y = prefs.bubbleY.coerceIn(dp(12), (dm.heightPixels - sizePx - dp(24)).coerceAtLeast(dp(12)))
         }
 
         view.alpha = prefs.bubbleAlphaPct / 100f
@@ -186,26 +191,14 @@ class FloatingOverlayService : Service(), QuickControlService.ServiceListener {
     }
 
     private fun snapBubbleToEdge(view: View, params: WindowManager.LayoutParams) {
+        // Keep the icon EXACTLY where the user placed it (only clamp inside screen bounds)
         val dm = resources.displayMetrics
-        val margin = dp(8)
-        val targetX = if (params.x + view.width / 2 < dm.widthPixels / 2) {
-            margin
-        } else {
-            dm.widthPixels - view.width - margin
-        }
-        val clampedY = params.y.coerceIn(dp(48), dm.heightPixels - view.height - dp(64))
+        val clampedX = params.x.coerceIn(0, (dm.widthPixels - view.width).coerceAtLeast(0))
+        val clampedY = params.y.coerceIn(dp(12), (dm.heightPixels - view.height - dp(24)).coerceAtLeast(dp(12)))
+        params.x = clampedX
         params.y = clampedY
-
-        ValueAnimator.ofInt(params.x, targetX).apply {
-            duration = 180L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                params.x = it.animatedValue as Int
-                runCatching { windowManager.updateViewLayout(view, params) }
-            }
-            start()
-        }
-        prefs.bubbleX = targetX
+        runCatching { windowManager.updateViewLayout(view, params) }
+        prefs.bubbleX = clampedX
         prefs.bubbleY = clampedY
     }
 
