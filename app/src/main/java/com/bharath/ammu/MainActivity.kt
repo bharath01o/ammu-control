@@ -84,6 +84,8 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
         refreshAllStatuses()
     }
 
+    // --- Service Callbacks ---
+
     override fun onServiceStateChanged(connected: Boolean) {
         runOnUiThread { refreshServiceBadge(connected) }
     }
@@ -112,6 +114,8 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
             }
         }
     }
+
+    // --- Binding Sections ---
 
     private fun bindHeaderButtons() {
         binding.btnEnableAccessibility.setOnClickListener {
@@ -195,6 +199,7 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
             runControl { it.tapNormalized(x, y, "Pad Tap") }
         }
 
+        // Swipe duration: 100..1000 ms
         binding.sbSwipeDuration.progress = (prefs.swipeDurationMs - 100L).toInt()
         binding.tvSwipeDuration.text = "${prefs.swipeDurationMs} ms"
         binding.sbSwipeDuration.setOnSeekBarChangeListener(simpleSeek { progress ->
@@ -203,6 +208,7 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
             binding.tvSwipeDuration.text = "$ms ms"
         })
 
+        // Swipe distance: 20..90 %
         binding.sbSwipeDistance.progress = prefs.swipeDistancePct - 20
         binding.tvSwipeDistance.text = "${prefs.swipeDistancePct}%"
         binding.sbSwipeDistance.setOnSeekBarChangeListener(simpleSeek { progress ->
@@ -211,6 +217,7 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
             binding.tvSwipeDistance.text = "$pct%"
         })
 
+        // Auto-scroll interval: 600..10000 ms (step 100ms)
         val intervalSteps = ((prefs.autoScrollIntervalMs - 600L) / 100L).toInt().coerceIn(0, 94)
         binding.sbAutoScrollInterval.progress = intervalSteps
         binding.tvAutoScrollInterval.text = formatSeconds(prefs.autoScrollIntervalMs)
@@ -292,7 +299,13 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
                     Manifest.permission.ANSWER_PHONE_CALLS
                 )
                 if (required.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
-                    voicePermissionsLauncher.launch(required)
+                    voicePermissionsLauncher.launch(arrayOf(
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.CALL_PHONE,
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.ANSWER_PHONE_CALLS
+            ))
                 } else {
                     toggleHandsFreeService()
                 }
@@ -471,4 +484,388 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
             .setTitle("Open Website in Browser")
             .setView(input)
             .setPositiveButton("Open") { _, _ ->
-                val url = input
+                val url = input.text.toString().trim()
+                if (url.isNotEmpty()) {
+                    AppLauncher(this).openUrl(url)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showTrustedSourcesDialog() {
+        val input = EditText(this).apply {
+            hint = "App or repo name (e.g. VLC, NewPipe)"
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+            setPadding(48, 32, 48, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Search Trusted Sources")
+            .setView(input)
+            .setPositiveButton("F-Droid") { _, _ ->
+                val q = input.text.toString().trim().ifEmpty { "sketch" }
+                AppLauncher(this).openFDroidSearch(q)
+            }
+            .setNeutralButton("GitHub") { _, _ ->
+                val q = input.text.toString().trim().ifEmpty { "android" }
+                AppLauncher(this).openGitHubSearch(q)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showClickLabelDialog() {
+        val input = EditText(this).apply {
+            hint = "Button text (e.g. Send, Play, Search)"
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+            setPadding(48, 32, 48, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Click Button by Label")
+            .setView(input)
+            .setPositiveButton("Click") { _, _ ->
+                val label = input.text.toString().trim()
+                if (label.isNotEmpty()) {
+                    runControl { svc ->
+                        val ok = svc.clickButtonByLabel(label)
+                        Toast.makeText(
+                            this,
+                            if (ok) "Clicked \"$label\"" else "Label not found: \"$label\"",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun bindProfilesSection() {
+        binding.swAutoSwitchProfiles.isChecked = prefs.autoSwitchProfiles
+        binding.swAutoSwitchProfiles.setOnCheckedChangeListener { _, isChecked ->
+            prefs.autoSwitchProfiles = isChecked
+            val svc = QuickControlService.instance
+            if (svc != null && svc.currentForegroundPackage.isNotEmpty()) {
+                onForegroundAppChanged(svc.currentForegroundPackage, svc.activeProfile())
+            }
+        }
+        binding.btnAddProfile.setOnClickListener { showAppProfileDialog() }
+    }
+
+    private fun renderAppProfiles() {
+        val container = binding.profileListContainer
+        container.removeAllViews()
+        val profiles = prefs.getAppProfiles()
+        val inflater = LayoutInflater.from(this)
+
+        if (profiles.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = "No per-app profiles yet. Tap '+ Add' to tune swipe speed for any app."
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+                textSize = 12f
+                setPadding(8, 8, 8, 8)
+            }
+            container.addView(empty)
+            return
+        }
+
+        profiles.forEach { profile ->
+            val row = inflater.inflate(R.layout.item_app_profile, container, false)
+            row.findViewById<TextView>(R.id.tvProfileName).text = profile.appName
+            row.findViewById<TextView>(R.id.tvProfilePackage).text = profile.packageName
+            row.findViewById<TextView>(R.id.tvProfileSpecs).text = profile.summaryText()
+
+            val sw = row.findViewById<SwitchCompat>(R.id.swProfileEnabled)
+            sw.isChecked = profile.enabled
+            sw.setOnCheckedChangeListener { _, checked ->
+                prefs.toggleProfileEnabled(profile.id, checked)
+            }
+
+            row.findViewById<ImageButton>(R.id.btnProfileDelete).setOnClickListener {
+                prefs.deleteProfile(profile.id)
+                renderAppProfiles()
+            }
+            container.addView(row)
+        }
+    }
+
+    private fun showAppProfileDialog() {
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_app_profile, null)
+        val etName = view.findViewById<EditText>(R.id.etProfileAppName)
+        val etPkg = view.findViewById<EditText>(R.id.etProfilePackage)
+        val sbDur = view.findViewById<SeekBar>(R.id.sbProfDuration)
+        val tvDur = view.findViewById<TextView>(R.id.tvProfDuration)
+        val sbDist = view.findViewById<SeekBar>(R.id.sbProfDistance)
+        val tvDist = view.findViewById<TextView>(R.id.tvProfDistance)
+        val sbScroll = view.findViewById<SeekBar>(R.id.sbProfScroll)
+        val tvScroll = view.findViewById<TextView>(R.id.tvProfScroll)
+
+        var durationMs = 220L
+        var distancePct = 65
+        var scrollMs = 3000L
+
+        fun applyPreset(name: String, pkg: String, dur: Long, dist: Int, scroll: Long) {
+            etName.setText(name)
+            etPkg.setText(pkg)
+            durationMs = dur
+            distancePct = dist
+            scrollMs = scroll
+            sbDur.progress = (dur - 100L).toInt().coerceIn(0, 900)
+            tvDur.text = "$dur ms"
+            sbDist.progress = (dist - 20).coerceIn(0, 70)
+            tvDist.text = "$dist%"
+            sbScroll.progress = ((scroll - 600L) / 100L).toInt().coerceIn(0, 94)
+            tvScroll.text = formatSeconds(scroll)
+        }
+
+        view.findViewById<Button>(R.id.chipIg).setOnClickListener {
+            applyPreset("Instagram Reels", "com.instagram.android", 180L, 70, 3000L)
+        }
+        view.findViewById<Button>(R.id.chipYt).setOnClickListener {
+            applyPreset("YouTube Shorts", "com.google.android.youtube", 200L, 68, 3500L)
+        }
+        view.findViewById<Button>(R.id.chipChrome).setOnClickListener {
+            applyPreset("Chrome Reading", "com.android.chrome", 420L, 48, 4000L)
+        }
+        view.findViewById<Button>(R.id.chipWa).setOnClickListener {
+            applyPreset("WhatsApp Chats", "com.whatsapp", 260L, 55, 2500L)
+        }
+        view.findViewById<Button>(R.id.chipReddit).setOnClickListener {
+            applyPreset("Reddit Feed", "com.reddit.frontpage", 240L, 62, 3200L)
+        }
+
+        sbDur.setOnSeekBarChangeListener(simpleSeek { p ->
+            durationMs = 100L + p
+            tvDur.text = "$durationMs ms"
+        })
+        sbDist.setOnSeekBarChangeListener(simpleSeek { p ->
+            distancePct = 20 + p
+            tvDist.text = "$distancePct%"
+        })
+        sbScroll.setOnSeekBarChangeListener(simpleSeek { p ->
+            scrollMs = 600L + (p * 100L)
+            tvScroll.text = formatSeconds(scrollMs)
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle("New Per-App Gesture Profile")
+            .setView(view)
+            .setPositiveButton("Save") { _, _ ->
+                val name = etName.text.toString().trim().ifEmpty { "Custom App" }
+                val pkg = etPkg.text.toString().trim()
+                if (pkg.isEmpty()) {
+                    Toast.makeText(this, "Enter an Android package name", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                prefs.addOrUpdateProfile(
+                    AppGestureProfile(
+                        appName = name,
+                        packageName = pkg,
+                        swipeDurationMs = durationMs,
+                        swipeDistancePct = distancePct,
+                        autoScrollIntervalMs = scrollMs,
+                        enabled = true
+                    )
+                )
+                renderAppProfiles()
+                Toast.makeText(this, "Saved profile for $name", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun bindMacroSection() {
+        binding.btnNewMacro.setOnClickListener { showMacroBuilderDialog() }
+        binding.btnStopMacro.setOnClickListener { QuickControlService.instance?.stopMacro() }
+    }
+
+    private fun bindLogSection() {
+        binding.btnClearLog.setOnClickListener { QuickControlService.clearLog() }
+    }
+
+    // --- Macro UI & Builder Dialog ---
+
+    private fun renderMacros() {
+        val container = binding.macroListContainer
+        container.removeAllViews()
+        val macros = prefs.getMacros()
+        val inflater = LayoutInflater.from(this)
+
+        if (macros.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = "No macros yet. Tap '+ New' to build your first automation sequence."
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
+                textSize = 12f
+                setPadding(8, 8, 8, 8)
+            }
+            container.addView(empty)
+            return
+        }
+
+        macros.forEach { macro ->
+            val row = inflater.inflate(R.layout.item_macro, container, false)
+            row.findViewById<TextView>(R.id.tvMacroName).text = macro.name
+            row.findViewById<TextView>(R.id.tvMacroSummary).text = macro.summaryText()
+            row.findViewById<ImageButton>(R.id.btnMacroRun).setOnClickListener {
+                runControl { it.runMacro(macro) }
+            }
+            row.findViewById<ImageButton>(R.id.btnMacroDelete).setOnClickListener {
+                prefs.deleteMacro(macro.id)
+                renderMacros()
+            }
+            container.addView(row)
+        }
+    }
+
+    private fun showMacroBuilderDialog() {
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_macro_builder, null)
+        val etName = view.findViewById<EditText>(R.id.etMacroName)
+        val sbRepeat = view.findViewById<SeekBar>(R.id.sbRepeatCount)
+        val tvRepeat = view.findViewById<TextView>(R.id.tvRepeatCount)
+        val spAction = view.findViewById<Spinner>(R.id.spMacroAction)
+        val sbDelay = view.findViewById<SeekBar>(R.id.sbStepDelay)
+        val tvDelay = view.findViewById<TextView>(R.id.tvStepDelay)
+        val btnAdd = view.findViewById<Button>(R.id.btnAddStep)
+        val tvPreview = view.findViewById<TextView>(R.id.tvStepsPreview)
+
+        val actions = MacroAction.entries
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            actions.map { it.label }
+        )
+        spAction.adapter = adapter
+
+        val steps = mutableListOf<MacroStep>()
+        var repeatCount = 1
+        var stepDelayMs = 400L
+
+        sbRepeat.setOnSeekBarChangeListener(simpleSeek { p ->
+            repeatCount = p + 1
+            tvRepeat.text = "${repeatCount}×"
+        })
+
+        sbDelay.setOnSeekBarChangeListener(simpleSeek { p ->
+            stepDelayMs = 100L + (p * 100L)
+            tvDelay.text = "$stepDelayMs ms"
+        })
+
+        btnAdd.setOnClickListener {
+            val action = actions[spAction.selectedItemPosition]
+            steps.add(MacroStep(action, stepDelayMs))
+            tvPreview.text = steps.mapIndexed { idx, s ->
+                "${idx + 1}. ${s.action.label}  (${s.delayMs} ms)"
+            }.joinToString("\n")
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("New Automation Macro")
+            .setView(view)
+            .setPositiveButton("Save") { _, _ ->
+                val name = etName.text.toString().trim().ifEmpty { "Custom Macro" }
+                if (steps.isEmpty()) {
+                    Toast.makeText(this, "Add at least one step", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                prefs.addMacro(ControlMacro(name = name, steps = steps, repeatCount = repeatCount))
+                renderMacros()
+                Toast.makeText(this, "Saved \"$name\"", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // --- Status Helpers ---
+
+    private fun refreshAllStatuses() {
+        val svc = QuickControlService.instance
+        refreshServiceBadge(svc != null)
+        refreshDockButton()
+        refreshHandsFreeButton()
+        updateAutoScrollButton(svc?.isAutoScrolling == true)
+        binding.btnOverlayPermission.text =
+            if (Settings.canDrawOverlays(this)) "Overlay ✓" else "Overlay Perm"
+    }
+
+    private fun refreshServiceBadge(connected: Boolean) {
+        if (connected) {
+            binding.pillService.setBackgroundResource(R.drawable.bg_pill_active)
+            binding.dotService.setBackgroundResource(R.drawable.bg_dot_active)
+            binding.tvServiceStatus.text = "Active"
+            binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_active))
+            binding.btnEnableAccessibility.text = "Access ✓"
+        } else {
+            binding.pillService.setBackgroundResource(R.drawable.bg_pill_inactive)
+            binding.dotService.setBackgroundResource(R.drawable.bg_dot_inactive)
+            binding.tvServiceStatus.text = "Offline"
+            binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_inactive))
+            binding.btnEnableAccessibility.text = "Accessibility"
+        }
+    }
+
+    private fun refreshHandsFreeButton() {
+        val active = HandsFreeVoiceService.isRunning
+        binding.btnHandsFree.text = if (active) {
+            "Stop Hands-Free Listening (Active)"
+        } else {
+            "Start Hands-Free (\"Jarvis\" Wake Word)"
+        }
+        binding.btnHandsFree.setTextColor(
+            ContextCompat.getColor(this, if (active) R.color.accent_rose else R.color.accent_teal)
+        )
+    }
+
+    private fun refreshDockButton() {
+        binding.btnToggleDock.text =
+            if (FloatingOverlayService.isRunning) "Hide Dock" else "Launch Dock"
+    }
+
+    private fun updateAutoScrollButton(running: Boolean) {
+        binding.btnAutoScroll.text =
+            if (running) "Stop Auto-Scroll Loop" else "Start Auto-Scroll Loop"
+        binding.btnAutoScroll.setTextColor(
+            ContextCompat.getColor(this, if (running) R.color.accent_rose else R.color.accent_teal)
+        )
+    }
+
+    private fun updateLogView(entries: List<ActionLogEntry>) {
+        if (entries.isEmpty()) {
+            binding.tvActivityLog.text = "No actions logged yet."
+            return
+        }
+        binding.tvActivityLog.text = entries.take(12).joinToString("\n") { entry ->
+            val icon = if (entry.success) "✓" else "✗"
+            "${entry.timestamp}  $icon  ${entry.label}"
+        }
+    }
+
+    private fun notifyOverlayStyleChanged() {
+        if (FloatingOverlayService.isRunning) {
+            val intent = Intent(this, FloatingOverlayService::class.java).apply {
+                action = FloatingOverlayService.ACTION_REFRESH_STYLE
+            }
+            startService(intent)
+        }
+    }
+
+    private fun runControl(action: (QuickControlService) -> Unit) {
+        val service = QuickControlService.instance
+        if (service != null) {
+            action(service)
+        } else {
+            Toast.makeText(this, "Enable ammu in Accessibility Settings first", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun formatSeconds(ms: Long): String = String.format("%.1f s", ms / 1000f)
+
+    private fun simpleSeek(onChanged: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+            if (fromUser) onChanged(progress)
+        }
+        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+    }
+}
