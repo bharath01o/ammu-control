@@ -374,6 +374,9 @@ class HandsFreeVoiceService : Service() {
 
         val wasControllingApp = activeAppLabel != null
         updateNotification("Heard: $commandText")
+        if (activeAppLabel != null) {
+            Toast.makeText(this, "Jarvis: $commandText", Toast.LENGTH_SHORT).show()
+        }
         val keepArmed = executeTranscript(commandText)
         if (keepArmed || wasControllingApp) {
             val label = activeAppLabel
