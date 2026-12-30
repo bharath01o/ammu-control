@@ -34,6 +34,10 @@ class QuickControlService : AccessibilityService() {
         var instance: QuickControlService? = null
             private set
 
+        @Volatile
+        var speakingUntilMs: Long = 0L
+            private set
+
         private val listeners = CopyOnWriteArrayList<ServiceListener>()
         private val actionLog = mutableListOf<ActionLogEntry>()
         private const val MAX_LOG_SIZE = 25
@@ -525,7 +529,7 @@ class QuickControlService : AccessibilityService() {
                 is VoiceIntent.Unmatched -> {
                     if (!trySmartScreenAction(cmd.text)) {
                         recordLog("Unmatched: ${cmd.text.take(20)}", false)
-                        speakIfEnabled("I didn't find ${cmd.text.take(24)} on this screen.")
+                        // Silent on unmatched to prevent TTS-to-mic echo loop
                     }
                     delayMs = 600L
                 }
