@@ -34,13 +34,22 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
             startOrStopFloatingDock()
         }
 
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                toggleHandsFreeService()
+            } else {
+                Toast.makeText(this, "Microphone permission is required for hands-free listening", Toast.LENGTH_SHORT).show()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         prefs = ControlPrefs(this)
-        binding.tvSubtitle.text = "Control Suite v3.3 • Site Builder & Voice • API ${Build.VERSION.SDK_INT}"
+        binding.tvSubtitle.text = "Control Suite v3.4 • Hands-Free Wake Word • API ${Build.VERSION.SDK_INT}"
 
         bindHeaderButtons()
         bindSystemControls()
@@ -147,6 +156,12 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
                 }
             }
         }
+    }
+
+    private fun toggleHandsFreeService() {
+        ContextCompat.startForegroundService(this, Intent(this, HandsFreeVoiceService::class.java))
+        Toast.makeText(this, "Hands-free active — just say \"Ammu\"", Toast.LENGTH_SHORT).show()
+        binding.btnHandsFree.postDelayed({ refreshHandsFreeButton() }, 200L)
     }
 
     private fun startOrStopFloatingDock() {
@@ -267,6 +282,21 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
     private fun bindVoiceSection() {
         binding.btnVoiceCommand.setOnClickListener {
             startActivity(Intent(this, VoiceCommandActivity::class.java))
+        }
+
+        binding.btnHandsFree.setOnClickListener {
+            if (HandsFreeVoiceService.isRunning) {
+                stopService(Intent(this, HandsFreeVoiceService::class.java))
+                binding.btnHandsFree.postDelayed({ refreshHandsFreeButton() }, 180L)
+            } else {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    toggleHandsFreeService()
+                }
+            }
         }
 
         binding.swSpeakReplies.isChecked = prefs.speakReplies
@@ -740,6 +770,7 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
         val svc = QuickControlService.instance
         refreshServiceBadge(svc != null)
         refreshDockButton()
+        refreshHandsFreeButton()
         updateAutoScrollButton(svc?.isAutoScrolling == true)
         binding.btnOverlayPermission.text =
             if (Settings.canDrawOverlays(this)) "Overlay ✓" else "Overlay Perm"
@@ -759,6 +790,18 @@ class MainActivity : AppCompatActivity(), QuickControlService.ServiceListener {
             binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, R.color.status_inactive))
             binding.btnEnableAccessibility.text = "Accessibility"
         }
+    }
+
+    private fun refreshHandsFreeButton() {
+        val active = HandsFreeVoiceService.isRunning
+        binding.btnHandsFree.text = if (active) {
+            "Stop Hands-Free Listening (Active)"
+        } else {
+            "Start Hands-Free (\"Ammu\" Wake Word)"
+        }
+        binding.btnHandsFree.setTextColor(
+            ContextCompat.getColor(this, if (active) R.color.accent_rose else R.color.accent_teal)
+        )
     }
 
     private fun refreshDockButton() {
