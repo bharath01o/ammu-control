@@ -8,17 +8,23 @@ sealed class VoiceIntent {
     data object CloseCurrentApp : VoiceIntent()
     data object CloseAllApps : VoiceIntent()
     data object OpenLastApp : VoiceIntent()
+
+    // Calling & Call List
     data class CallContact(val query: String) : VoiceIntent()
     data class CallLast(val filterType: String) : VoiceIntent()
     data class ReadCallLog(val filterType: String) : VoiceIntent()
     data object OpenCallLog : VoiceIntent()
     data object AnswerCall : VoiceIntent()
     data object EndCall : VoiceIntent()
+
+    // On-device Memory Power
     data class RememberFact(val fact: String) : VoiceIntent()
     data class RecallMemory(val query: String) : VoiceIntent()
     data object ListMemories : VoiceIntent()
     data class ForgetMemory(val query: String) : VoiceIntent()
     data object ClearMemories : VoiceIntent()
+
+    // Apps, Web & Builders
     data class InstallApp(val appName: String) : VoiceIntent()
     data class OpenWebsite(val url: String) : VoiceIntent()
     data class SearchFDroid(val query: String) : VoiceIntent()
@@ -26,7 +32,10 @@ sealed class VoiceIntent {
     data object OpenUnknownSourcesSettings : VoiceIntent()
     data class BuildWebsite(val description: String) : VoiceIntent()
     data class BuildApp(val description: String) : VoiceIntent()
+
+    // Screen & Actions
     data class DrawShape(val shape: DrawableShape) : VoiceIntent()
+    data class SearchInApp(val query: String) : VoiceIntent()
     data class ClickLabel(val label: String) : VoiceIntent()
     data class TypeText(val text: String) : VoiceIntent()
     data object ReadScreen : VoiceIntent()
@@ -93,6 +102,7 @@ object VoiceCommandParser {
             .trim()
         if (norm.isEmpty()) return VoiceIntent.Unmatched(spoken)
 
+        // 1. Memory Power (remember, recall, list, forget)
         if (hasAny(norm, "forget everything", "clear all memories", "clear memories", "delete all memories", "erase memory")) {
             return VoiceIntent.ClearMemories
         }
@@ -111,7 +121,9 @@ object VoiceCommandParser {
         }
         extractTarget(
             cleaned, norm,
-            prefixes = listOf("forget ", "delete memory ", "remove memory ", "ಮರೆತುಬಿಡು ", "भूल जाओ "),
+            prefixes = listOf(
+                "forget ", "delete memory ", "remove memory ", "ಮರೆತುಬಿಡು ", "भूल जाओ "
+            ),
             suffixes = listOf(" ಮರೆತುಬಿಡು", " भूल जाओ")
         )?.let { return VoiceIntent.ForgetMemory(it) }
 
@@ -124,6 +136,7 @@ object VoiceCommandParser {
             suffixes = emptyList()
         )?.let { return VoiceIntent.RecallMemory(it) }
 
+        // 2. Phone Call Answering / Ending
         if (hasAny(norm, "answer call", "pick up call", "pick up", "accept call", "answer the phone", "ಕರೆ ಎತ್ತು", "कॉल उठाओ")) {
             return VoiceIntent.AnswerCall
         }
@@ -131,6 +144,7 @@ object VoiceCommandParser {
             return VoiceIntent.EndCall
         }
 
+        // 3. Call Log / Call List control
         if (hasAny(norm, "open call list", "open call log", "show call log", "show call list", "open call history", "call history", "recent calls list")) {
             return VoiceIntent.OpenCallLog
         }
@@ -156,6 +170,7 @@ object VoiceCommandParser {
             return VoiceIntent.ReadCallLog("any")
         }
 
+        // 4. Direct Voice Calling (no confirmation!)
         extractTarget(
             cleaned, norm,
             prefixes = listOf(
@@ -169,21 +184,26 @@ object VoiceCommandParser {
             return VoiceIntent.CallContact(target)
         }
 
+        // 5. Close All Apps / Clear Recents
         if (hasAny(norm, "close all apps", "close all", "clear all apps", "clear all", "clear recents", "kill all apps",
                 "ಎಲ್ಲಾ ಆಪ್ ಮುಚ್ಚು", "सभी ऐप बंद करो", "सब बंद करो")) {
             return VoiceIntent.CloseAllApps
         }
+
+        // 6. Close Current App
         if (hasAny(norm, "close this app", "close current app", "close app", "exit app", "quit app", "kill app",
                 "ಆಪ್ ಮುಚ್ಚು", "ऐप बंद करो") ||
             norm == "close" || norm == "exit" || norm == "quit" || norm == "ಮುಚ್ಚು"
         ) {
             return VoiceIntent.CloseCurrentApp
         }
+
+        // 7. Close Specific App by Name (e.g., "close WhatsApp", "exit YouTube")
         extractTarget(
             cleaned, norm,
             prefixes = listOf(
                 "close ", "exit ", "quit ", "kill ", "force stop ", "shut down ",
-                "ಮುಚ್ಚು ", "ಬಂದ್ ಮಾಡು ", "बंद करो ", "మూసివేయి ", "மூடு ", "അടയ്ക്കൂ "
+                "ಮುಚ್ಚು ", "ಬಂದ್ ಮಾಡು ", "बंद करो ", "मूடு ", "மூடு ", "మూసివేయి ", "അടയ്ക്കൂ "
             ),
             suffixes = listOf(" ಮುಚ್ಚು", " ಬಂದ್ ಮಾಡು", " बंद करो", " மூடு", " మూసివేయి", " അടയ്ക്കൂ")
         )?.let { target ->
@@ -195,6 +215,7 @@ object VoiceCommandParser {
             return VoiceIntent.CloseApp(target)
         }
 
+        // 8. Stop scrolling / macro / speech
         if (hasAny(norm, "stop scroll", "stop scrolling", "stop macro", "stop all", "stop speaking", "be quiet", "cancel",
                 "ನಿಲ್ಲಿಸು", "ನಿಲ್ಸು", "रोको", "रुक जाओ", "நிறுத்து", "ఆపు", "നിർത്തൂ") ||
             norm == "stop" || hasWord(norm, "stop")
@@ -202,11 +223,13 @@ object VoiceCommandParser {
             return VoiceIntent.HaltAll
         }
 
+        // 9. Draw a shape
         if (hasAny(norm, "draw", "sketch", "ಚಿತ್ರ ಬಿಡಿಸು", "ಬಿಡಿಸು", "ड्रॉ", "चित्र", "வரை", "గీయి", "വരയ്ക്കൂ")) {
             val shape = DrawableShape.fromText(norm) ?: DrawableShape.HEART
             return VoiceIntent.DrawShape(shape)
         }
 
+        // 10. Build a website or web app locally
         extractTarget(
             cleaned, norm,
             prefixes = listOf(
@@ -223,6 +246,7 @@ object VoiceCommandParser {
             return VoiceIntent.BuildWebsite("My Custom Site")
         }
 
+        // 11. Build an Android app
         extractTarget(
             cleaned, norm,
             prefixes = listOf(
@@ -238,16 +262,19 @@ object VoiceCommandParser {
             return VoiceIntent.BuildApp("My Android App")
         }
 
+        // 12. Install / Download app via Play Store
         extractTarget(
             cleaned, norm,
             prefixes = listOf("install ", "download ", "get app ", "ಇನ್‌ಸ್ಟಾಲ್ ", "ಡೌನ್‌ಲೋಡ್ ", "इंस्टॉल ", "डाउनलोड "),
             suffixes = listOf(" ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡು", " ಡೌನ್‌ಲೋಡ್ ಮಾಡು", " इंस्टॉल करो", " डाउनलोड करो")
         )?.let { return VoiceIntent.InstallApp(it) }
 
+        // 12a. Unknown apps settings
         if (hasAny(norm, "unknown apps", "unknown sources", "install permission", "sideload setting")) {
             return VoiceIntent.OpenUnknownSourcesSettings
         }
 
+        // 12b. F-Droid & GitHub searches
         extractTarget(
             cleaned, norm,
             prefixes = listOf("search fdroid for ", "search f-droid for ", "fdroid ", "f-droid ", "from fdroid ", "from f-droid "),
@@ -260,6 +287,7 @@ object VoiceCommandParser {
             suffixes = listOf(" on github", " from github")
         )?.let { return VoiceIntent.SearchGitHub(it) }
 
+        // 12c. Open website URL
         extractTarget(
             cleaned, norm,
             prefixes = listOf("open website ", "go to website ", "browse to ", "open site ", "go to "),
@@ -271,6 +299,7 @@ object VoiceCommandParser {
             return VoiceIntent.OpenWebsite(m.groupValues[1])
         }
 
+        // 13. Read screen aloud
         if (hasAny(norm, "read screen", "what is on screen", "what's on screen", "read text", "read page",
                 "ಸ್ಕ್ರೀನ್ ಓದು", "ಓದು", "स्क्रीन पढ़ो", "पढ़ो", "படித்து", "படி", "చదువు", "വായിക്കൂ") ||
             hasWord(norm, "read")
@@ -278,11 +307,13 @@ object VoiceCommandParser {
             return VoiceIntent.ReadScreen
         }
 
+        // 14. Auto-scroll
         if (hasAny(norm, "auto scroll", "start scrolling", "keep scrolling", "scroll loop",
                 "ಆಟೋ ಸ್ಕ್ರೋಲ್", "ऑटो स्क्रॉल", "தானியங்கி")) {
             return VoiceIntent.BeginAutoScroll
         }
 
+        // 15. Floating dock toggle
         if (hasAny(norm, "hide dock", "close dock", "hide bubble", "ಡಾಕ್ ಮುಚ್ಚು", "डॉक बंद")) {
             return VoiceIntent.DisableDock
         }
@@ -290,49 +321,70 @@ object VoiceCommandParser {
             return VoiceIntent.EnableDock
         }
 
+        // 16. Open last app from memory
         if (hasAny(norm, "open last app", "reopen app", "last opened app")) {
             return VoiceIntent.OpenLastApp
         }
 
+        // 17. Open / Launch any app by name
         extractTarget(
             cleaned, norm,
             prefixes = listOf("open ", "launch ", "start app ", "ತೆರೆ ", "ಖೋಲ್ ", "खोलो ", "चालू करो ", "திற ", "తెరువు ", "തുറക്കൂ "),
             suffixes = listOf(" ತೆರೆ", " ತೆರೆಯಿರಿ", " ಓಪನ್ ಮಾಡು", " खोलो", " खोलिए", " ओपन करो", " திற", " திறக்கவும்", " తెరువు", " തുറക്കൂ")
         )?.let { return VoiceIntent.OpenApp(it) }
 
+        // 17b. Search inside the currently open app
+        extractAfterPrefix(
+            low = low,
+            raw = cleaned,
+            prefixes = listOf(
+                "search for ", "search in app for ", "search ",
+                "find ", "look up ",
+                "ಹುಡುಕು ", "खोजो ", "सर्च करो ", "सर्च ",
+                "தேடு ", "వెతుకు ", "തിരയൂ "
+            )
+        )?.let { return VoiceIntent.SearchInApp(it.trim()) }
+
+        // 18. Click / Tap button by label
         extractTarget(
             cleaned, norm,
             prefixes = listOf("click on ", "tap on ", "click ", "tap ", "press ", "ಕ್ಲಿಕ್ ", "ಒತ್ತು ", "क्लिक करो ", "दबाओ ", "தட்டு ", "క్లిక్ ", "ക്ലിക്ക് "),
             suffixes = listOf(" ಕ್ಲಿಕ್ ಮಾಡು", " ಒತ್ತು", " पर क्लिक करो", " दबाओ", " क्लिक करो", " அழுத்து", " నొక్కు", " അമർത്തൂ")
         )?.let { target ->
             val low = target.lowercase(Locale.getDefault())
-            if (low == "enter" || low == "send" || low == "submit") return VoiceIntent.PressEnter
+            if (low == "enter" || low == "send" || low == "submit") {
+                return VoiceIntent.PressEnter
+            }
             return VoiceIntent.ClickLabel(target)
         }
 
+        // 19. Type text into focused field
         extractTarget(
             cleaned, norm,
             prefixes = listOf("type ", "write ", "enter text ", "ಟೈಪ್ ", "ಬರೆ ", "टाइप करो ", "लिखो ", "தட்டச்சு ", "టైప్ ", "ടൈപ്പ് "),
             suffixes = listOf(" ಟೈಪ್ ಮಾಡು", " ಬರೆ", " टाइप करो", " लिखो")
         )?.let { return VoiceIntent.TypeText(it) }
 
+        // 20. Press Enter / Send
         if (hasAny(norm, "press enter", "hit enter", "send message", "ಕಳಿಸು", "भेजो", "அனுப்பு", "పంపు", "അയക്കൂ") ||
             hasWord(norm, "send")
         ) {
             return VoiceIntent.PressEnter
         }
 
+        // 21. Match saved macros by name
         val macroQuery = norm.removePrefix("run ").removePrefix("start ").trim()
         macros.firstOrNull { m ->
             val key = m.name.lowercase(Locale.getDefault())
             macroQuery == key || (key.length >= 3 && norm.contains(key))
         }?.let { return VoiceIntent.RunMacro(it) }
 
+        // 22. System controls & gestures (word-boundary safe for short English words!)
         val actionMap: List<Pair<List<String>, MacroAction>> = listOf(
             listOf("screenshot", "screen shot", "capture", "ಸ್ಕ್ರೀನ್ ಶಾಟ್", "स्क्रीनशॉट", "ஸ்கிரீன்ஷாட்", "స్క్రీన్ షాట్", "സ്ക്രീൻഷോട്ട്") to MacroAction.SCREENSHOT,
             listOf("quick settings", "control panel", "ಕ್ವಿಕ್ ಸೆಟ್ಟಿಂಗ್ಸ್", "क्विक सेटिंग्स") to MacroAction.QUICK_SETTINGS,
             listOf("notification", "notifications", "shade", "ನೋಟಿಫಿಕೇಶನ್", "नोटिफिकेशन", "அறிவிப்பு", "నోటిఫికేషన్") to MacroAction.NOTIFICATIONS,
-            listOf("lock screen", "lock phone", "sleep", "lock", "ಲಾಕ್", "लॉक", "பூட்டு", "లాక్", "ലോക്ക്") to MacroAction.LOCK_SCREEN,
+            listOf("lock screen", "lock phone", "lock my phone", "lock the phone", "lock the screen", "ಲಾಕ್ ಸ್ಕ್ರೀನ್", "स्क्रीन लॉक", "लॉक स्क्रीन") to MacroAction.LOCK_SCREEN,
             listOf("power menu", "restart", "power", "ಪವರ್", "पावर") to MacroAction.POWER_DIALOG,
             listOf("split screen", "split view", "split", "ಸ್ಪ್ಲಿಟ್", "स्प्लिट") to MacroAction.SPLIT_SCREEN,
             listOf("all apps", "app drawer", "ಎಲ್ಲಾ ಆಪ್", "सभी ऐप") to MacroAction.ALL_APPS,
