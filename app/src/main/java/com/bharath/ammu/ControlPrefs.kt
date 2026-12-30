@@ -50,11 +50,11 @@ class ControlPrefs(context: Context) {
         set(value) = prefs.edit().putInt(KEY_BUBBLE_SIZE, value.coerceIn(44, 72)).apply()
 
     var bubbleX: Int
-        get() = prefs.getInt(KEY_BUBBLE_X, 0)
+        get() = prefs.getInt(KEY_BUBBLE_X, -1)
         set(value) = prefs.edit().putInt(KEY_BUBBLE_X, value).apply()
 
     var bubbleY: Int
-        get() = prefs.getInt(KEY_BUBBLE_Y, 360)
+        get() = prefs.getInt(KEY_BUBBLE_Y, 110)
         set(value) = prefs.edit().putInt(KEY_BUBBLE_Y, value).apply()
 
     // --- Macros ---
