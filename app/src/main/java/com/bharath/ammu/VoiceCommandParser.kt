@@ -38,6 +38,7 @@ sealed class VoiceIntent {
     data class SearchInApp(val query: String) : VoiceIntent()
     data class ClickLabel(val label: String) : VoiceIntent()
     data class TypeText(val text: String) : VoiceIntent()
+    data object DescribePage : VoiceIntent()
     data object ReadScreen : VoiceIntent()
     data object PressEnter : VoiceIntent()
     data class RunAction(val action: MacroAction) : VoiceIntent()
@@ -344,6 +345,20 @@ object VoiceCommandParser {
             ),
             suffixes = listOf(" ಹುಡುಕು", " खोजो", " सर्च करो", " தேடு", " వెతుకు", " തിരയൂ")
         )?.let { return VoiceIntent.SearchInApp(it.trim()) }
+
+        // 17c. Inspect current page / ask what is here or what Jarvis can do
+        val describeTriggers = listOf(
+            "what is on screen", "what is on this screen", "what is on this page",
+            "what's on screen", "what's on this page", "what is here", "what's here",
+            "what can i do", "what can i do here", "what options", "show options",
+            "show buttons", "list buttons", "what buttons", "which app is open",
+            "what app is this", "where am i", "view page", "see page", "see screen",
+            "describe screen", "describe page", "check screen", "read page",
+            "ಸ್ಕ್ರೀನ್ ಏನಿದೆ", "ಇಲ್ಲಿ ಏನು ಮಾಡಬಹುದು", "स्क्रीन पर क्या है", "यहाँ क्या कर सकता हूँ"
+        )
+        if (describeTriggers.any { norm.contains(it) }) {
+            return VoiceIntent.DescribePage
+        }
 
         // 18. Click / Tap button by label
         extractTarget(
