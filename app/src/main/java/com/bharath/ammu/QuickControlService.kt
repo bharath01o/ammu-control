@@ -423,6 +423,57 @@ class QuickControlService : AccessibilityService() {
                     speakIfEnabled("Cleared all saved memories.")
                     delayMs = 600L
                 }
+                is VoiceIntent.LogExpense -> {
+                    val msg = MuseLocalPack(this).logExpense(cmd.amount, cmd.note)
+                    recordLog("Expense logged", true)
+                    speakIfEnabled(msg)
+                    delayMs = 800L
+                }
+                VoiceIntent.ShowSpending -> {
+                    val msg = MuseLocalPack(this).spendingSummary()
+                    speakIfEnabled(msg)
+                    delayMs = 1000L
+                }
+                VoiceIntent.ClearExpenses -> {
+                    val msg = MuseLocalPack(this).clearExpenses()
+                    speakIfEnabled(msg)
+                    delayMs = 600L
+                }
+                is VoiceIntent.AddSubscription -> {
+                    val msg = MuseLocalPack(this).addSubscription(cmd.name, cmd.amount)
+                    speakIfEnabled(msg)
+                    delayMs = 800L
+                }
+                VoiceIntent.ListSubscriptions -> {
+                    val msg = MuseLocalPack(this).subscriptionsSummary()
+                    speakIfEnabled(msg)
+                    delayMs = 1000L
+                }
+                is VoiceIntent.AddReminder -> {
+                    val msg = MuseLocalPack(this).addReminder(cmd.text)
+                    speakIfEnabled(msg)
+                    delayMs = 800L
+                }
+                VoiceIntent.ListReminders -> {
+                    val msg = MuseLocalPack(this).remindersSummary()
+                    speakIfEnabled(msg)
+                    delayMs = 1000L
+                }
+                VoiceIntent.ClearReminders -> {
+                    val msg = MuseLocalPack(this).clearReminders()
+                    speakIfEnabled(msg)
+                    delayMs = 600L
+                }
+                VoiceIntent.DailyBriefing -> {
+                    val msg = MuseLocalPack(this).buildBriefing(JarvisMemory(this), PhoneController(this))
+                    speakIfEnabled(msg)
+                    delayMs = 1200L
+                }
+                is VoiceIntent.ShopOnApp -> {
+                    val msg = MuseLocalPack(this).openCommerceSearch(cmd.platform, cmd.query)
+                    speakIfEnabled(msg)
+                    delayMs = 900L
+                }
                 is VoiceIntent.InstallApp -> {
                     launcher.openPlayStoreSearch(cmd.appName)
                     recordLog("Install via Play Store: ${cmd.appName}", true)
