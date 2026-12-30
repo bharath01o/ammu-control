@@ -23,6 +23,16 @@ sealed class VoiceIntent {
     data object ListMemories : VoiceIntent()
     data class ForgetMemory(val query: String) : VoiceIntent()
     data object ClearMemories : VoiceIntent()
+    data class LogExpense(val amount: Double, val note: String) : VoiceIntent()
+    data object ShowSpending : VoiceIntent()
+    data object ClearExpenses : VoiceIntent()
+    data class AddSubscription(val name: String, val amount: Double) : VoiceIntent()
+    data object ListSubscriptions : VoiceIntent()
+    data class AddReminder(val text: String) : VoiceIntent()
+    data object ListReminders : VoiceIntent()
+    data object ClearReminders : VoiceIntent()
+    data object DailyBriefing : VoiceIntent()
+    data class ShopOnApp(val platform: String, val query: String) : VoiceIntent()
 
     // Apps, Web & Builders
     data class InstallApp(val appName: String) : VoiceIntent()
@@ -333,6 +343,48 @@ object VoiceCommandParser {
             prefixes = listOf("open ", "launch ", "start app ", "ತೆರೆ ", "ಖೋಲ್ ", "खोलो ", "चालू करो ", "திற ", "తెరువు ", "തുറക്കൂ "),
             suffixes = listOf(" ತೆರೆ", " ತೆರೆಯಿರಿ", " ಓಪನ್ ಮಾಡು", " खोलो", " खोलिए", " ओपन करो", " திற", " திறக்கவும்", " తెరువు", " തുറക്കൂ")
         )?.let { return VoiceIntent.OpenApp(it) }
+
+        // 17a. Muse Local Pack: Daily Briefing, Expenses, Subscriptions, Reminders, Quick-Commerce
+        if (hasAny(norm, "daily briefing", "morning briefing", "my briefing", "my summary", "give me briefing", "today summary")) {
+            return VoiceIntent.DailyBriefing
+        }
+        if (hasAny(norm, "clear expenses", "reset expenses", "delete all expenses")) {
+            return VoiceIntent.ClearExpenses
+        }
+        if (hasAny(norm, "how much did i spend", "my spending", "show spending", "list expenses", "today spending", "total spending", "expense summary")) {
+            return VoiceIntent.ShowSpending
+        }
+        Regex("^(?:i\\s+)?(?:spent|paid|expense)\\s+(?:rs\\.?|rupees|inr|₹)?\\s*(\\d+(?:\\.\\d{1,2})?)(?:\\s+(?:on|for)\\s+(.+))?$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                val amt = m.groupValues[1].toDoubleOrNull()
+                val note = m.groupValues[2].trim().ifEmpty { "expense" }
+                if (amt != null && amt > 0) return VoiceIntent.LogExpense(amt, note)
+            }
+        if (hasAny(norm, "list subscriptions", "my subscriptions", "show subscriptions", "active subscriptions")) {
+            return VoiceIntent.ListSubscriptions
+        }
+        Regex("^(?:add|save|track)\\s+subscription\\s+(.+?)(?:\\s+(?:rs\\.?|rupees|₹)?\\s*(\\d+(?:\\.\\d{1,2})?))?$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                val name = m.groupValues[1].trim()
+                val amt = m.groupValues[2].toDoubleOrNull() ?: 0.0
+                if (name.isNotEmpty()) return VoiceIntent.AddSubscription(name, amt)
+            }
+        if (hasAny(norm, "clear reminders", "delete all reminders")) {
+            return VoiceIntent.ClearReminders
+        }
+        if (hasAny(norm, "list reminders", "my reminders", "show reminders", "what are my reminders")) {
+            return VoiceIntent.ListReminders
+        }
+        extractTarget(
+            cleaned, norm,
+            prefixes = listOf("remind me to ", "remind me ", "add reminder ", "set reminder ", "reminder "),
+            suffixes = emptyList()
+        )?.let { return VoiceIntent.AddReminder(it) }
+
+        Regex("^(?:order|buy|search|find|open)\\s+(?:(.+?)\\s+)?(?:on|in|from)\\s+(blinkit|instamart|swiggy|zomato|bigbasket|amazon|flipkart)$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                return VoiceIntent.ShopOnApp(platform = m.groupValues[2], query = m.groupValues[1].trim())
+            }
 
         // 17b. Search inside the currently open app
         extractTarget(
