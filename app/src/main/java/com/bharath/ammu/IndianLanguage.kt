@@ -15,8 +15,12 @@ enum class IndianLanguage(
         nativeLabel = "English (IN)",
         promptText = "Say \"Jarvis\" + command (e.g. open WhatsApp, close app, call Mom)",
         wakeWords = listOf(
-            "hey jarvis", "ok jarvis", "hi jarvis", "hello jarvis",
-            "jarvis", "jarvish", "jarves", "jarvas", "javes"
+            "hey jarvis", "ok jarvis", "okay jarvis", "hi jarvis", "hello jarvis",
+            "jar vis", "jar vas", "jar sas", "char vis", "jar wish",
+            "jarvis", "jarvish", "jarves", "jarvas", "jarsas", "jarwas",
+            "jarbas", "jervis", "jarviz", "jarviss", "jarwis", "jarvys",
+            "jaavis", "javis", "javes", "charvis", "garvis", "sarvis",
+            "darvis", "jarvi", "jarvs"
         )
     ),
     KANNADA(
