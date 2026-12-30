@@ -423,6 +423,27 @@ class QuickControlService : AccessibilityService() {
                     speakIfEnabled("Cleared all saved memories.")
                     delayMs = 600L
                 }
+                VoiceIntent.FlashlightOn -> { speakIfEnabled(JarvisDevicePack(this).setFlashlight(true)); delayMs = 400L }
+                VoiceIntent.FlashlightOff -> { speakIfEnabled(JarvisDevicePack(this).setFlashlight(false)); delayMs = 400L }
+                VoiceIntent.VolumeUp -> { speakIfEnabled(JarvisDevicePack(this).adjustVolume("up")); delayMs = 400L }
+                VoiceIntent.VolumeDown -> { speakIfEnabled(JarvisDevicePack(this).adjustVolume("down")); delayMs = 400L }
+                VoiceIntent.VolumeMute -> { speakIfEnabled(JarvisDevicePack(this).adjustVolume("mute")); delayMs = 400L }
+                VoiceIntent.VolumeMax -> { speakIfEnabled(JarvisDevicePack(this).adjustVolume("max")); delayMs = 400L }
+                VoiceIntent.BatteryStatus -> { speakIfEnabled(JarvisDevicePack(this).batteryStatus()); delayMs = 700L }
+                VoiceIntent.CurrentTime -> { speakIfEnabled(JarvisDevicePack(this).currentTime()); delayMs = 700L }
+                VoiceIntent.CurrentDate -> { speakIfEnabled(JarvisDevicePack(this).currentDate()); delayMs = 700L }
+                is VoiceIntent.SetTimerMinutes -> { speakIfEnabled(JarvisDevicePack(this).scheduleTimerMinutes(cmd.minutes, cmd.label)); delayMs = 800L }
+                VoiceIntent.TimeLeftOnTimer -> { speakIfEnabled(JarvisDevicePack(this).timeLeftOnTimer()); delayMs = 700L }
+                is VoiceIntent.SetAlarmClock -> { speakIfEnabled(JarvisDevicePack(this).setSystemAlarm(cmd.hour, cmd.minute, cmd.label)); delayMs = 800L }
+                is VoiceIntent.Calculate -> { speakIfEnabled(JarvisDevicePack(this).calculateOrConvert(cmd.expression)); delayMs = 800L }
+                is VoiceIntent.LogHabit -> { speakIfEnabled(JarvisDevicePack(this).logHabit(cmd.name)); delayMs = 700L }
+                VoiceIntent.ListHabits -> { speakIfEnabled(JarvisDevicePack(this).listHabits()); delayMs = 900L }
+                is VoiceIntent.AddBill -> { speakIfEnabled(JarvisDevicePack(this).addBill(cmd.name, cmd.amount)); delayMs = 700L }
+                VoiceIntent.ListBills -> { speakIfEnabled(JarvisDevicePack(this).listBills()); delayMs = 900L }
+                is VoiceIntent.SetRoutine -> { speakIfEnabled(JarvisDevicePack(this).applyRoutine(cmd.mode)); delayMs = 700L }
+                VoiceIntent.ReadClipboard -> { speakIfEnabled(JarvisDevicePack(this).readClipboard()); delayMs = 800L }
+                is VoiceIntent.TranslatePhrase -> { speakIfEnabled(JarvisDevicePack(this).translatePhrase(cmd.phrase, cmd.lang)); delayMs = 800L }
+                is VoiceIntent.SendDraft -> { speakIfEnabled(JarvisDevicePack(this).openQuickSendDraft(cmd.app, cmd.contact, cmd.message)); delayMs = 800L }
                 is VoiceIntent.LogExpense -> {
                     val msg = MuseLocalPack(this).logExpense(cmd.amount, cmd.note)
                     recordLog("Expense logged", true)
