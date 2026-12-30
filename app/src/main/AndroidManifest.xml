@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <!-- Discover launcher apps, speech recognition, and TTS without QUERY_ALL_PACKAGES or any SDK tokens -->
     <queries>
@@ -102,5 +103,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+            <receiver android:name=".JarvisAlarmReceiver" android:exported="false" />
     </application>
 </manifest>
