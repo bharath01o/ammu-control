@@ -142,22 +142,28 @@ class HandsFreeVoiceService : Service() {
                     isListening = false
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
                     if (matches.isNotEmpty()) {
-                        val bestMatch = matches.firstOrNull { findWakeWord(it) != null }
-                            ?: matches.firstOrNull().orEmpty()
-                        val heard = bestMatch.trim()
-                        if (heard.isNotEmpty()) {
+                        val now = System.currentTimeMillis()
+                        val isArmed = now <= armedUntilMs
+                        // STRICT WAKE-WORD GATE: ignore all unrelated voices/sounds completely
+                        val wakeCandidate = matches.firstOrNull { findWakeMatch(it) != null }
+                        val chosen = when {
+                            wakeCandidate != null -> wakeCandidate.trim()
+                            isArmed -> matches.firstOrNull().orEmpty().trim()
+                            else -> ""
+                        }
+                        if (chosen.isNotEmpty()) {
                             val apiDetected = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                                 results?.getString(SpeechRecognizer.DETECTED_LANGUAGE)
                             } else null
                             val detected = if (!apiDetected.isNullOrBlank()) {
                                 IndianLanguage.fromTag(apiDetected)
                             } else {
-                                IndianLanguage.detectFromText(heard)
+                                IndianLanguage.detectFromText(chosen)
                             }
                             if (detected != null && detected != prefs.voiceLanguage) {
                                 prefs.voiceLanguage = detected
                             }
-                            processSpokenPhrase(heard)
+                            processSpokenPhrase(chosen)
                         }
                     }
                     scheduleRestart(450L)
@@ -210,14 +216,68 @@ class HandsFreeVoiceService : Service() {
         }
     }
 
-    private fun findWakeWord(raw: String): String? {
+    private data class WakeMatch(val token: String, val afterText: String)
+
+    private fun isFuzzyJarvis(word: String): Boolean {
+        if (word.length !in 5..8) return false
+        val first = word[0]
+        if (first !in "jcgsdyz") return false
+        if (word.any { it !in 'a'..'z' }) return false
+        val dist = levenshtein(word, "jarvis")
+        if (dist > 2) return false
+        return word.contains("ar") || word.contains("rv") || word.contains("vi") ||
+            word.contains("is") || word.contains("as") || word.contains("es")
+    }
+
+    private fun levenshtein(a: String, b: String): Int {
+        val dp = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) dp[i][0] = i
+        for (j in 0..b.length) dp[0][j] = j
+        for (i in 1..a.length) {
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                dp[i][j] = minOf(
+                    dp[i - 1][j] + 1,
+                    dp[i][j - 1] + 1,
+                    dp[i - 1][j - 1] + cost
+                )
+            }
+        }
+        return dp[a.length][b.length]
+    }
+
+    private fun findWakeMatch(raw: String): WakeMatch? {
         val norm = raw.lowercase(Locale.getDefault())
-            .replace(Regex("[,.!?;:]"), " ")
+            .replace(Regex("[,.!?;:\"'’]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-        return allWakeWords.firstOrNull { wake ->
-            norm == wake || norm.startsWith("$wake ") || norm.contains(" $wake ") || norm.endsWith(" $wake")
+        if (norm.isEmpty()) return null
+
+        // 1. Exact wake words & multi-word phonetic/native-script phrases
+        for (wake in allWakeWords) {
+            val idx = when {
+                norm == wake -> 0
+                norm.startsWith("$wake ") -> 0
+                norm.contains(" $wake ") -> norm.indexOf(" $wake ") + 1
+                norm.endsWith(" $wake") -> norm.length - wake.length
+                else -> -1
+            }
+            if (idx >= 0) {
+                val after = norm.substring(idx + wake.length).trim()
+                return WakeMatch(wake, after)
+            }
         }
+
+        // 2. Fuzzy match single Latin words close to "jarvis" (e.g. jarsas, jarwas, jarviz, jervis)
+        val words = norm.split(" ")
+        for (i in words.indices) {
+            val w = words[i]
+            if (isFuzzyJarvis(w)) {
+                val after = words.drop(i + 1).joinToString(" ").trim()
+                return WakeMatch(w, after)
+            }
+        }
+        return null
     }
 
     private fun processSpokenPhrase(raw: String) {
@@ -228,17 +288,10 @@ class HandsFreeVoiceService : Service() {
         lastHandledText = normForDedup
         lastHandledAtMs = now
 
-        val matchedWake = findWakeWord(raw)
+        val wakeMatch = findWakeMatch(raw)
         val commandText: String? = when {
-            matchedWake != null -> {
-                val stripped = VoiceCommandParser.stripWakeWord(raw)
-                val after = if (stripped.equals(raw.trim(), ignoreCase = true)) {
-                    val idx = raw.lowercase(Locale.getDefault()).indexOf(matchedWake)
-                    if (idx >= 0) raw.substring(idx + matchedWake.length).trim().trimStart(',', '.', '!', '?', ':', '-', ' ')
-                    else ""
-                } else {
-                    stripped
-                }
+            wakeMatch != null -> {
+                val after = wakeMatch.afterText.trim()
                 if (after.isEmpty()) {
                     armedUntilMs = now + ACTIVE_WINDOW_MS
                     QuickControlService.instance?.speakIfEnabled("Yes, listening")
@@ -252,7 +305,7 @@ class HandsFreeVoiceService : Service() {
                 armedUntilMs = 0L
                 raw
             }
-            else -> null
+            else -> return // Ignore unrelated speech completely
         }
 
         if (commandText.isNullOrBlank()) return
