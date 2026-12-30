@@ -3,15 +3,15 @@ package com.bharath.ammu
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Context
-import android.content.Intent
 import android.graphics.Path
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import java.text.SimpleDateFormat
@@ -98,6 +98,7 @@ class QuickControlService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Privacy-first: no screen text/content is read; only foreground packageName for gesture profiles.
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString().orEmpty()
             if (pkg.isNotEmpty() && pkg != currentForegroundPackage && pkg != "android" && pkg != "com.android.systemui") {
@@ -126,6 +127,8 @@ class QuickControlService : AccessibilityService() {
         listeners.forEach { it.onServiceStateChanged(false) }
         super.onDestroy()
     }
+
+    // --- Screen Reader, Label Click & Text Entry ---
 
     fun isUpiBlocked(): Boolean =
         prefs.upiGuardEnabled && UpiSafetyGuard.isProtectedPaymentApp(currentForegroundPackage)
@@ -443,6 +446,8 @@ class QuickControlService : AccessibilityService() {
         speaker?.stop()
     }
 
+    // --- Global System Actions ---
+
     fun goHome(): Boolean = performLoggedAction("Home", GLOBAL_ACTION_HOME)
     fun goBack(): Boolean = performLoggedAction("Back", GLOBAL_ACTION_BACK)
     fun openRecents(): Boolean = performLoggedAction("Recents", GLOBAL_ACTION_RECENTS)
@@ -455,6 +460,7 @@ class QuickControlService : AccessibilityService() {
         speakIfEnabled("Closing app")
         performGlobalAction(GLOBAL_ACTION_RECENTS)
         handler.postDelayed({
+            // Swipe up the center card in Recents to dismiss it
             swipeUp()
             handler.postDelayed({
                 performGlobalAction(GLOBAL_ACTION_HOME)
@@ -469,6 +475,7 @@ class QuickControlService : AccessibilityService() {
             speakIfEnabled("I could not find $appName")
             return
         }
+        // If the app is currently open on screen, dismiss it directly from Recents
         if (currentForegroundPackage.equals(app.packageName, ignoreCase = true)) {
             recordLog("Closing ${app.label}", true)
             speakIfEnabled("Closing ${app.label}")
@@ -479,6 +486,7 @@ class QuickControlService : AccessibilityService() {
             }, 550L)
             return
         }
+        // Otherwise open App Info and tap Force Stop -> OK via Accessibility
         runCatching {
             val infoIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", app.packageName, null)
@@ -502,4 +510,294 @@ class QuickControlService : AccessibilityService() {
     }
 
     fun closeAllApps() {
-        reco
+        recordLog("Closing all apps", true)
+        speakIfEnabled("Closing all apps")
+        performGlobalAction(GLOBAL_ACTION_RECENTS)
+        handler.postDelayed({
+            val cleared = clickButtonByLabel("Clear all") ||
+                clickButtonByLabel("Close all") ||
+                clickButtonByLabel("Clear")
+            handler.postDelayed({
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                if (!cleared) {
+                    recordLog("No Clear all button found on Recents", false)
+                }
+            }, 500L)
+        }, 650L)
+    }
+
+    fun toggleSplitScreen(): Boolean =
+        performLoggedAction("Split Screen", GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+
+    fun lockScreen(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            performLoggedAction("Lock Screen", GLOBAL_ACTION_LOCK_SCREEN)
+        } else {
+            recordLog("Lock Screen (requires API 28+)", false)
+            false
+        }
+    }
+
+    fun takeScreenshot(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            performLoggedAction("Screenshot", GLOBAL_ACTION_TAKE_SCREENSHOT)
+        } else {
+            recordLog("Screenshot (requires API 28+)", false)
+            false
+        }
+    }
+
+    fun openAllApps(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            performLoggedAction("All Apps", GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS)
+        } else {
+            recordLog("All Apps (requires API 31+)", false)
+            false
+        }
+    }
+
+    private fun performLoggedAction(label: String, actionId: Int): Boolean {
+        val ok = performGlobalAction(actionId)
+        triggerHaptic()
+        recordLog(label, ok)
+        return ok
+    }
+
+    // --- Precision Gestures ---
+
+    fun swipeUp(): Boolean = directionalSwipe("Swipe Up", vertical = true, forward = true)
+    fun swipeDown(): Boolean = directionalSwipe("Swipe Down", vertical = true, forward = false)
+    fun swipeLeft(): Boolean = directionalSwipe("Swipe Left", vertical = false, forward = true)
+    fun swipeRight(): Boolean = directionalSwipe("Swipe Right", vertical = false, forward = false)
+
+    private fun directionalSwipe(label: String, vertical: Boolean, forward: Boolean): Boolean {
+        val profile = activeProfile()
+        val durationMs = profile?.swipeDurationMs ?: prefs.swipeDurationMs
+        val distPct = profile?.swipeDistancePct ?: prefs.swipeDistancePct
+        val dm = resources.displayMetrics
+        val distFrac = (distPct / 100f).coerceIn(0.2f, 0.9f)
+        val half = distFrac / 2f
+        val start = if (forward) 0.5f + half else 0.5f - half
+        val end = if (forward) 0.5f - half else 0.5f + half
+
+        val x1 = if (vertical) dm.widthPixels * 0.5f else dm.widthPixels * start
+        val y1 = if (vertical) dm.heightPixels * start else dm.heightPixels * 0.5f
+        val x2 = if (vertical) dm.widthPixels * 0.5f else dm.widthPixels * end
+        val y2 = if (vertical) dm.heightPixels * end else dm.heightPixels * 0.5f
+
+        val tag = if (profile != null) "$label [${profile.appName}]" else label
+        return dispatchSwipePx(tag, x1, y1, x2, y2, durationMs)
+    }
+
+    fun customNormalizedSwipe(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
+        val dm = resources.displayMetrics
+        return dispatchSwipePx(
+            "Custom Swipe",
+            x1.coerceIn(0.05f, 0.95f) * dm.widthPixels,
+            y1.coerceIn(0.05f, 0.95f) * dm.heightPixels,
+            x2.coerceIn(0.05f, 0.95f) * dm.widthPixels,
+            y2.coerceIn(0.05f, 0.95f) * dm.heightPixels,
+            prefs.swipeDurationMs
+        )
+    }
+
+    fun tapNormalized(x: Float, y: Float, label: String = "Tap"): Boolean {
+        val dm = resources.displayMetrics
+        val path = Path().apply {
+            moveTo(
+                x.coerceIn(0.05f, 0.95f) * dm.widthPixels,
+                y.coerceIn(0.05f, 0.95f) * dm.heightPixels
+            )
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 60L))
+            .build()
+        val ok = dispatchGesture(gesture, null, null)
+        triggerHaptic()
+        recordLog(label, ok)
+        return ok
+    }
+
+    fun doubleTapCenter(): Boolean {
+        val dm = resources.displayMetrics
+        val cx = dm.widthPixels * 0.5f
+        val cy = dm.heightPixels * 0.5f
+        val path = Path().apply { moveTo(cx, cy) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 50L))
+            .addStroke(GestureDescription.StrokeDescription(path, 130L, 50L))
+            .build()
+        val ok = dispatchGesture(gesture, null, null)
+        triggerHaptic()
+        recordLog("Double Tap Center", ok)
+        return ok
+    }
+
+    private fun dispatchSwipePx(
+        label: String,
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        durationMs: Long
+    ): Boolean {
+        val path = Path().apply {
+            moveTo(x1, y1)
+            lineTo(x2, y2)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(80L, 1200L)))
+            .build()
+        val ok = dispatchGesture(gesture, null, null)
+        triggerHaptic()
+        recordLog("$label (${durationMs}ms)", ok)
+        return ok
+    }
+
+    // --- Auto-Scroll Loop ---
+
+    fun toggleAutoScroll(): Boolean {
+        return if (isAutoScrolling) {
+            stopAutoScroll()
+            false
+        } else {
+            startAutoScroll()
+            true
+        }
+    }
+
+    fun startAutoScroll() {
+        if (isAutoScrolling) return
+        isAutoScrolling = true
+        recordLog("Auto-Scroll started (${prefs.autoScrollIntervalMs}ms)", true)
+        listeners.forEach { it.onAutoScrollChanged(true) }
+        handler.post(autoScrollRunnable)
+    }
+
+    fun stopAutoScroll() {
+        if (!isAutoScrolling) return
+        isAutoScrolling = false
+        handler.removeCallbacks(autoScrollRunnable)
+        recordLog("Auto-Scroll stopped", true)
+        listeners.forEach { it.onAutoScrollChanged(false) }
+    }
+
+    // --- Macro Runner ---
+
+    fun executeAction(action: MacroAction): Boolean = when (action) {
+        MacroAction.HOME -> goHome()
+        MacroAction.BACK -> goBack()
+        MacroAction.RECENTS -> openRecents()
+        MacroAction.NOTIFICATIONS -> openNotifications()
+        MacroAction.QUICK_SETTINGS -> openQuickSettings()
+        MacroAction.LOCK_SCREEN -> lockScreen()
+        MacroAction.POWER_DIALOG -> openPowerDialog()
+        MacroAction.SCREENSHOT -> takeScreenshot()
+        MacroAction.SPLIT_SCREEN -> toggleSplitScreen()
+        MacroAction.ALL_APPS -> openAllApps()
+        MacroAction.SWIPE_UP -> swipeUp()
+        MacroAction.SWIPE_DOWN -> swipeDown()
+        MacroAction.SWIPE_LEFT -> swipeLeft()
+        MacroAction.SWIPE_RIGHT -> swipeRight()
+        MacroAction.DOUBLE_TAP -> doubleTapCenter()
+        MacroAction.DELAY -> true
+    }
+
+    fun runMacro(macro: ControlMacro) {
+        if (macro.steps.isEmpty()) return
+        stopMacro()
+        stopAutoScroll()
+        isMacroRunning = true
+
+        val queue = ArrayDeque<Pair<Int, MacroStep>>()
+        repeat(macro.repeatCount.coerceIn(1, 20)) { round ->
+            macro.steps.forEach { step -> queue.addLast((round + 1) to step) }
+        }
+        val totalSteps = queue.size
+        var completed = 0
+
+        recordLog("Macro started: ${macro.name}", true)
+        listeners.forEach { it.onMacroStateChanged(true, "Running ${macro.name}...") }
+
+        fun next() {
+            if (!isMacroRunning || queue.isEmpty()) {
+                val finishedNormally = isMacroRunning
+                isMacroRunning = false
+                macroRunnable = null
+                val msg = if (finishedNormally) "Finished ${macro.name}" else "Stopped"
+                recordLog(msg, true)
+                listeners.forEach { it.onMacroStateChanged(false, msg) }
+                return
+            }
+
+            val (round, step) = queue.removeFirst()
+            completed++
+            listeners.forEach {
+                it.onMacroStateChanged(
+                    true,
+                    "${macro.name} • Step $completed/$totalSteps (×$round)"
+                )
+            }
+
+            if (step.action != MacroAction.DELAY) {
+                executeAction(step.action)
+            }
+            val wait = step.delayMs.coerceIn(80L, 10000L)
+            val r = Runnable { next() }
+            macroRunnable = r
+            handler.postDelayed(r, wait)
+        }
+
+        val initial = Runnable { next() }
+        macroRunnable = initial
+        handler.postDelayed(initial, 200L)
+    }
+
+    fun stopMacro() {
+        macroRunnable?.let { handler.removeCallbacks(it) }
+        macroRunnable = null
+        if (isMacroRunning) {
+            isMacroRunning = false
+            listeners.forEach { it.onMacroStateChanged(false, "Macro stopped") }
+            recordLog("Macro stopped", true)
+        }
+    }
+
+    // --- Utilities ---
+
+    private fun triggerHaptic() {
+        if (!prefs.hapticsEnabled) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator?.vibrate(
+                    VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                val v = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                v?.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+            }
+        } catch (_: Exception) {
+            // Ignore haptic failure on devices without vibrator hardware.
+        }
+    }
+
+    private fun recordLog(label: String, success: Boolean) {
+        val entry = ActionLogEntry(
+            timestamp = timeFormat.format(Date()),
+            label = label,
+            success = success
+        )
+        val snapshot = synchronized(actionLog) {
+            actionLog.add(0, entry)
+            while (actionLog.size > MAX_LOG_SIZE) {
+                actionLog.removeAt(actionLog.lastIndex)
+            }
+            actionLog.toList()
+        }
+        handler.post {
+            listeners.forEach { it.onLogUpdated(snapshot) }
+        }
+    }
+}
