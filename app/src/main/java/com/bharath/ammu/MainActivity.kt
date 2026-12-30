@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         btnEnableAll.setOnClickListener { runOneClickAllPermissions() }
         btnToggleHandsFree.setOnClickListener { toggleHandsFree() }
         btnToggleDock.setOnClickListener { toggleFloatingDock() }
+        findViewById<Button>(R.id.btnWakeTuner).setOnClickListener { showWakeTunerDialog() }
 
         findViewById<Button>(R.id.btnSpeakOnce).setOnClickListener {
             if (!hasMicPermission()) {
@@ -240,5 +241,58 @@ class MainActivity : AppCompatActivity() {
 
         btnToggleHandsFree.text = if (hfOk) "Stop Hands-Free Jarvis" else "Start Hands-Free (\"Jarvis\")"
         btnToggleDock.text = if (FloatingOverlayService.isRunning) "Hide Dock" else "Dock"
+    }
+
+    private fun showWakeTunerDialog() {
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 16)
+        }
+        val tvNoise = TextView(this).apply {
+            text = "Noise Gate (RMS): ${String.format("%.1f", prefs.noiseGateRmsDb)} dB"
+        }
+        val sbNoise = android.widget.SeekBar(this).apply {
+            max = 65 // 1.5 .. 8.0 dB
+            progress = ((prefs.noiseGateRmsDb - 1.5f) * 10f).toInt().coerceIn(0, 65)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    val db = 1.5f + p / 10f
+                    tvNoise.text = "Noise Gate (RMS): ${String.format("%.1f", db)} dB"
+                }
+                override fun onStartTrackingTouch(s: android.widget.SeekBar?) = Unit
+                override fun onStopTrackingTouch(s: android.widget.SeekBar?) = Unit
+            })
+        }
+        val tvConf = TextView(this).apply {
+            text = "Voice Confidence Filter: ${prefs.minConfidencePct}%"
+            setPadding(0, 24, 0, 0)
+        }
+        val sbConf = android.widget.SeekBar(this).apply {
+            max = 70 // 20 .. 90 %
+            progress = (prefs.minConfidencePct - 20).coerceIn(0, 70)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    tvConf.text = "Voice Confidence Filter: ${20 + p}%"
+                }
+                override fun onStartTrackingTouch(s: android.widget.SeekBar?) = Unit
+                override fun onStopTrackingTouch(s: android.widget.SeekBar?) = Unit
+            })
+        }
+        container.addView(tvNoise)
+        container.addView(sbNoise)
+        container.addView(tvConf)
+        container.addView(sbConf)
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Wake-Word & Noise Tuner")
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.noiseGateRmsDb = 1.5f + sbNoise.progress / 10f
+                prefs.minConfidencePct = 20 + sbConf.progress
+                tvStatusOutput.text = "Saved Tuner: ${String.format("%.1f", prefs.noiseGateRmsDb)} dB, ${prefs.minConfidencePct}% confidence."
+                Toast.makeText(this, "Tuner saved!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }
