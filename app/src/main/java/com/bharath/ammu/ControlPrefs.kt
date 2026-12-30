@@ -53,6 +53,14 @@ class ControlPrefs(context: Context) {
         get() = prefs.getInt(KEY_BUBBLE_X, -1)
         set(value) = prefs.edit().putInt(KEY_BUBBLE_X, value).apply()
 
+    var noiseGateRmsDb: Float
+        get() = prefs.getFloat(KEY_NOISE_GATE_RMS, 3.5f).coerceIn(1.5f, 8.0f)
+        set(value) = prefs.edit().putFloat(KEY_NOISE_GATE_RMS, value.coerceIn(1.5f, 8.0f)).apply()
+
+    var minConfidencePct: Int
+        get() = prefs.getInt(KEY_MIN_CONFIDENCE_PCT, 45).coerceIn(20, 90)
+        set(value) = prefs.edit().putInt(KEY_MIN_CONFIDENCE_PCT, value.coerceIn(20, 90)).apply()
+
     var bubbleY: Int
         get() = prefs.getInt(KEY_BUBBLE_Y, 110)
         set(value) = prefs.edit().putInt(KEY_BUBBLE_Y, value).apply()
@@ -165,5 +173,7 @@ class ControlPrefs(context: Context) {
         private const val KEY_VOICE_LANG = "voice_language_bcp47"
         private const val KEY_SPEAK_REPLIES = "speak_replies_enabled"
         private const val KEY_UPI_GUARD = "upi_guard_enabled"
+        private const val KEY_NOISE_GATE_RMS = "noise_gate_rms_db"
+        private const val KEY_MIN_CONFIDENCE_PCT = "min_confidence_pct"
     }
 }
