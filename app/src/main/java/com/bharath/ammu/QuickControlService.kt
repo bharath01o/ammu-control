@@ -60,6 +60,7 @@ class QuickControlService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var prefs: ControlPrefs
     private lateinit var screenReader: ScreenTreeReader
+    private lateinit var appKnowledge: AppKnowledgeEngine
     private lateinit var textEntry: TextEntry
     private lateinit var drawingEngine: GestureDrawingEngine
     private var speaker: AmmuSpeaker? = null
@@ -89,6 +90,7 @@ class QuickControlService : AccessibilityService() {
         super.onServiceConnected()
         prefs = ControlPrefs(this)
         screenReader = ScreenTreeReader(this)
+        appKnowledge = AppKnowledgeEngine(this, screenReader)
         textEntry = TextEntry(this)
         drawingEngine = GestureDrawingEngine(this)
         speaker = AmmuSpeaker(this)
@@ -195,7 +197,7 @@ class QuickControlService : AccessibilityService() {
         }
 
         // Otherwise tap the app's search icon/bar first, then type and submit
-        val searchCandidates = listOf("search youtube", "search whatsapp", "ask meta ai or search", "search", "find")
+        val searchCandidates = appKnowledge.getSearchCandidates(currentForegroundPackage)
         var tapped = false
         for (candidate in searchCandidates) {
             if (clickButtonByLabel(candidate)) {
@@ -219,6 +221,46 @@ class QuickControlService : AccessibilityService() {
         recordLog("Search box not found", false)
         speakIfEnabled("Could not find a search button on this screen")
         return false
+    }
+
+    fun describeCurrentPage(): String {
+        if (isUpiBlocked()) {
+            val msg = "Payment app protected. I won't read this screen."
+            speakIfEnabled(msg)
+            return msg
+        }
+        val summary = appKnowledge.describeCurrentPage(currentForegroundPackage)
+        recordLog("Describe Page", true)
+        speakIfEnabled(summary)
+        android.widget.Toast.makeText(this, summary, android.widget.Toast.LENGTH_LONG).show()
+        return summary
+    }
+
+    fun announceAppContext(label: String, packageName: String?) {
+        val intro = appKnowledge.buildAppIntro(label, packageName ?: currentForegroundPackage)
+        recordLog("Context: $label", true)
+        speakIfEnabled(intro)
+        android.widget.Toast.makeText(this, intro, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    fun trySmartScreenAction(spokenText: String): Boolean {
+        if (isUpiBlocked()) return false
+        val target = appKnowledge.resolveBestScreenTarget(spokenText, currentForegroundPackage) ?: return false
+        val clickedNode = screenReader.clickNode(target)
+        val ok = if (clickedNode) {
+            true
+        } else {
+            val dm = resources.displayMetrics
+            tapNormalized(
+                target.bounds.centerX().toFloat() / dm.widthPixels.coerceAtLeast(1),
+                target.bounds.centerY().toFloat() / dm.heightPixels.coerceAtLeast(1),
+                "SmartTap [${target.text.take(18)}]"
+            )
+        }
+        triggerHaptic()
+        recordLog("SmartTap [${target.text.take(20)}]", ok)
+        if (ok) speakIfEnabled("Tapped ${target.text.take(28)}")
+        return ok
     }
 
     fun typeIntoFocusedField(text: String): Boolean {
@@ -445,6 +487,10 @@ class QuickControlService : AccessibilityService() {
                     typeIntoFocusedField(cmd.text)
                     delayMs = 600L
                 }
+                VoiceIntent.DescribePage -> {
+                    describeCurrentPage()
+                    delayMs = 1200L
+                }
                 VoiceIntent.ReadScreen -> {
                     readScreenAloud()
                     delayMs = 800L
@@ -477,7 +523,11 @@ class QuickControlService : AccessibilityService() {
                     delayMs = 550L
                 }
                 is VoiceIntent.Unmatched -> {
-                    recordLog("Unknown voice step: ${cmd.text}", false)
+                    if (!trySmartScreenAction(cmd.text)) {
+                        recordLog("Unmatched: ${cmd.text.take(20)}", false)
+                        speakIfEnabled("I didn't find ${cmd.text.take(24)} on this screen.")
+                    }
+                    delayMs = 600L
                 }
             }
 
