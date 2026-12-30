@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.media.AudioManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -41,6 +42,9 @@ class HandsFreeVoiceService : Service() {
     private var armedUntilMs = 0L
     private var lastHandledText = ""
     private var lastHandledAtMs = 0L
+    private lateinit var audioManager: AudioManager
+    private val mutedStreams = mutableSetOf<Int>()
+    private val unmuteRunnable = Runnable { unmuteChimeStreams() }
 
     private val allWakeWords: List<String> by lazy {
         IndianLanguage.entries
@@ -57,6 +61,7 @@ class HandsFreeVoiceService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs = ControlPrefs(this)
+        audioManager = getSystemService(AudioManager::class.java)
         createNotificationChannel()
     }
 
@@ -90,6 +95,8 @@ class HandsFreeVoiceService : Service() {
     override fun onDestroy() {
         isRunning = false
         handler.removeCallbacks(restartRunnable)
+        handler.removeCallbacks(unmuteRunnable)
+        unmuteChimeStreams()
         isListening = false
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
@@ -128,7 +135,10 @@ class HandsFreeVoiceService : Service() {
                             scheduleRestart(600L)
                         }
                         SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> scheduleRestart(400L)
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                            muteChimeTemporarily(450L)
+                            scheduleRestart(750L)
+                        }
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
                         SpeechRecognizer.ERROR_AUDIO -> {
                             recreateRecognizer()
@@ -166,7 +176,7 @@ class HandsFreeVoiceService : Service() {
                             processSpokenPhrase(chosen)
                         }
                     }
-                    scheduleRestart(450L)
+                    scheduleRestart(650L)
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) = Unit
@@ -182,6 +192,42 @@ class HandsFreeVoiceService : Service() {
         if (isRunning) initRecognizer()
     }
 
+    private fun muteChimeTemporarily(durationMs: Long) {
+        handler.removeCallbacks(unmuteRunnable)
+        val streams = buildList {
+            add(AudioManager.STREAM_NOTIFICATION)
+            add(AudioManager.STREAM_SYSTEM)
+            // Only mute STREAM_MUSIC briefly when no music/video is actively playing
+            if (!audioManager.isMusicActive) {
+                add(AudioManager.STREAM_MUSIC)
+            }
+        }
+        for (stream in streams) {
+            if (stream !in mutedStreams) {
+                val ok = runCatching {
+                    if (!audioManager.isStreamMute(stream)) {
+                        audioManager.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+                        true
+                    } else {
+                        false
+                    }
+                }.getOrDefault(false)
+                if (ok) mutedStreams.add(stream)
+            }
+        }
+        handler.postDelayed(unmuteRunnable, durationMs)
+    }
+
+    private fun unmuteChimeStreams() {
+        val toRestore = mutedStreams.toList()
+        mutedStreams.clear()
+        for (stream in toRestore) {
+            runCatching {
+                audioManager.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+            }
+        }
+    }
+
     private fun scheduleRestart(delayMs: Long) {
         handler.removeCallbacks(restartRunnable)
         if (isRunning) handler.postDelayed(restartRunnable, delayMs)
@@ -194,12 +240,19 @@ class HandsFreeVoiceService : Service() {
             recognizer ?: return
         }
         val lang = prefs.voiceLanguage
+        // Silence the repeating Android SpeechRecognizer start/stop chime while idle
+        if (System.currentTimeMillis() > armedUntilMs) {
+            muteChimeTemporarily(650L)
+        }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang.bcp47)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang.bcp47)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             if (useApiLanguageDetection && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
