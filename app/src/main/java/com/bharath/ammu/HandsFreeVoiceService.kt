@@ -427,7 +427,9 @@ class HandsFreeVoiceService : Service() {
                         launcher.launch(app)
                         memory.recordLastApp(app.label)
                         armForAppControl(app.label)
-                        svc?.speakIfEnabled("Opening ${app.label}. Ready to control it.")
+                        if (svc != null) {
+                            handler.postDelayed({ svc.announceAppContext(app.label, app.packageName) }, 1200L)
+                        }
                         return true
                     } else {
                         launcher.openPlayStoreSearch(single.appName)
@@ -442,7 +444,9 @@ class HandsFreeVoiceService : Service() {
                         if (app != null) {
                             AppLauncher(this).launch(app)
                             armForAppControl(app.label)
-                            svc?.speakIfEnabled("Opening ${app.label}. Ready to control it.")
+                            if (svc != null) {
+                            handler.postDelayed({ svc.announceAppContext(app.label, app.packageName) }, 1200L)
+                        }
                             return true
                         }
                     }
