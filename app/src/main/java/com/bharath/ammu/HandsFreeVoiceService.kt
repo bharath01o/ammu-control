@@ -44,6 +44,7 @@ class HandsFreeVoiceService : Service() {
     private var activeAppLabel: String? = null
     private var lastHandledText = ""
     private var lastHandledAtMs = 0L
+    private var peakRmsDb = -20f
     private lateinit var audioManager: AudioManager
     private val mutedStreams = mutableSetOf<Int>()
     private val unmuteRunnable = Runnable { unmuteChimeStreams() }
@@ -113,10 +114,16 @@ class HandsFreeVoiceService : Service() {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     isListening = true
+                    peakRmsDb = -20f
                 }
 
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBeginningOfSpeech() {
+                    peakRmsDb = -20f
+                }
+
+                override fun onRmsChanged(rmsdB: Float) {
+                    if (rmsdB > peakRmsDb) peakRmsDb = rmsdB
+                }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
 
                 override fun onEndOfSpeech() {
@@ -158,10 +165,19 @@ class HandsFreeVoiceService : Service() {
                         val now = System.currentTimeMillis()
                         val isArmed = now <= armedUntilMs
                         // STRICT WAKE-WORD GATE: ignore all unrelated voices/sounds completely
+                        val scores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                        val topScore = scores?.firstOrNull() ?: 1.0f
+                        val isNearVoice = peakRmsDb >= 3.5f || peakRmsDb == -20f
                         val wakeCandidate = matches.firstOrNull { findWakeMatch(it) != null }
+                        val topRaw = matches.firstOrNull().orEmpty().trim()
+                        val fillerWords = setOf(
+                            "uh", "um", "ah", "eh", "oh", "hm", "hmm", "ha", "huh",
+                            "yeah", "yep", "no", "mm", "mhm", "the", "a", "an", "and"
+                        )
+                        val isFillerOnly = topRaw.lowercase(Locale.getDefault()) in fillerWords
                         val chosen = when {
                             wakeCandidate != null -> wakeCandidate.trim()
-                            isArmed -> matches.firstOrNull().orEmpty().trim()
+                            isArmed && isNearVoice && topScore >= 0.45f && !isFillerOnly -> topRaw
                             else -> ""
                         }
                         if (chosen.isNotEmpty()) {
