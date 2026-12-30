@@ -138,7 +138,7 @@ class HandsFreeVoiceService : Service() {
                     val heard = matches?.firstOrNull().orEmpty().trim()
                     if (heard.isNotEmpty()) {
                         val apiDetected = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                            results.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                            results?.getString(SpeechRecognizer.DETECTED_LANGUAGE)
                         } else null
                         val detected = if (!apiDetected.isNullOrBlank()) {
                             IndianLanguage.fromTag(apiDetected)
