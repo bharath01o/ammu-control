@@ -334,15 +334,15 @@ object VoiceCommandParser {
         )?.let { return VoiceIntent.OpenApp(it) }
 
         // 17b. Search inside the currently open app
-        extractAfterPrefix(
-            low = low,
-            raw = cleaned,
+        extractTarget(
+            cleaned, norm,
             prefixes = listOf(
                 "search for ", "search in app for ", "search ",
                 "find ", "look up ",
                 "ಹುಡುಕು ", "खोजो ", "सर्च करो ", "सर्च ",
                 "தேடு ", "వెతుకు ", "തിരയൂ "
-            )
+            ),
+            suffixes = listOf(" ಹುಡುಕು", " खोजो", " सर्च करो", " தேடு", " వెతుకు", " തിരയൂ")
         )?.let { return VoiceIntent.SearchInApp(it.trim()) }
 
         // 18. Click / Tap button by label
