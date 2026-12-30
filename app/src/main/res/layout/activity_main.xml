@@ -15,6 +15,7 @@
         android:paddingEnd="16dp"
         android:paddingBottom="32dp">
 
+        <!-- HERO HEADER CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -53,7 +54,7 @@
                         android:id="@+id/tvSubtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Control Suite v3.3 • Site Builder &amp; Voice"
+                        android:text="Control Suite v3.4 • Hands-Free Wake Word"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -88,6 +89,7 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Action Row -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -135,6 +137,7 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- SYSTEM CONTROLS CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -160,6 +163,7 @@
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
 
+            <!-- Grid Row 1 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -191,6 +195,7 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Grid Row 2 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -224,6 +229,7 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- VOICE COMMANDS & INDIAN LANGUAGES CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -287,6 +293,19 @@
                     android:orientation="horizontal" />
             </HorizontalScrollView>
 
+            <Button
+                android:id="@+id/btnHandsFree"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_button_tile"
+                android:text="Start Hands-Free (&quot;Ammu&quot; Wake Word)"
+                android:textAllCaps="false"
+                android:textColor="@color/accent_teal"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null" />
+
             <androidx.appcompat.widget.SwitchCompat
                 android:id="@+id/swSpeakReplies"
                 android:layout_width="match_parent"
@@ -298,6 +317,7 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- SCREEN READER & APP CONTROL CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -449,6 +469,7 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <!-- GESTURE STUDIO & TOUCHPAD CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -493,18 +514,21 @@
                 <Button android:id="@+id/btnDoubleTap" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1.15" android:background="@drawable/bg_button_tile" android:text="2× Tap" android:textAllCaps="false" android:textColor="@color/text_primary" android:textSize="11sp" app:backgroundTint="@null" />
             </LinearLayout>
 
+            <!-- Duration Slider -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Swipe Duration" android:textColor="@color/text_secondary" android:textSize="12sp" />
                 <TextView android:id="@+id/tvSwipeDuration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="300 ms" android:textColor="@color/accent_teal" android:textSize="12sp" android:textStyle="bold" />
             </LinearLayout>
             <SeekBar android:id="@+id/sbSwipeDuration" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="900" android:progress="200" />
 
+            <!-- Distance Slider -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Swipe Distance" android:textColor="@color/text_secondary" android:textSize="12sp" />
                 <TextView android:id="@+id/tvSwipeDistance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="55%" android:textColor="@color/accent_primary" android:textSize="12sp" android:textStyle="bold" />
             </LinearLayout>
             <SeekBar android:id="@+id/sbSwipeDistance" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="70" android:progress="35" />
 
+            <!-- Auto-Scroll Interval Slider -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Auto-Scroll Interval" android:textColor="@color/text_secondary" android:textSize="12sp" />
                 <TextView android:id="@+id/tvAutoScrollInterval" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2.5 s" android:textColor="@color/accent_amber" android:textSize="12sp" android:textStyle="bold" />
@@ -524,6 +548,7 @@
                 app:backgroundTint="@null" />
         </LinearLayout>
 
+        <!-- PER-APP GESTURE PROFILES CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -596,6 +621,7 @@
                 android:orientation="vertical" />
         </LinearLayout>
 
+        <!-- MACROS & AUTOMATION CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -694,6 +720,7 @@
                 android:orientation="vertical" />
         </LinearLayout>
 
+        <!-- DOCK & PREFERENCES CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -742,6 +769,7 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- ACTIVITY LOG CARD -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
