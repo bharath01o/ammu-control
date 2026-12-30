@@ -153,7 +153,8 @@ class HandsFreeVoiceService : Service() {
                 override fun onResults(results: Bundle?) {
                     isListening = false
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                    if (matches.isNotEmpty()) {
+                    val stillSpeaking = System.currentTimeMillis() <= (QuickControlService.speakingUntilMs + 300L)
+                    if (matches.isNotEmpty() && !stillSpeaking) {
                         val now = System.currentTimeMillis()
                         val isArmed = now <= armedUntilMs
                         // STRICT WAKE-WORD GATE: ignore all unrelated voices/sounds completely
@@ -237,6 +238,11 @@ class HandsFreeVoiceService : Service() {
 
     private fun startListeningOnce() {
         if (!isRunning || isListening) return
+        val speakRemaining = (QuickControlService.speakingUntilMs + 600L) - System.currentTimeMillis()
+        if (speakRemaining > 0L) {
+            scheduleRestart(speakRemaining.coerceAtLeast(350L))
+            return
+        }
         val rec = recognizer ?: run {
             initRecognizer()
             recognizer ?: return
@@ -340,6 +346,13 @@ class HandsFreeVoiceService : Service() {
         val normForDedup = raw.lowercase(Locale.getDefault()).trim()
 
         if (normForDedup == lastHandledText && (now - lastHandledAtMs) < 1500L) return
+        // Drop self-echoed TTS phrases heard through the phone speaker
+        val echoPhrases = listOf(
+            "didn't find", "did not find", "on the screen", "on this screen",
+            "ready to control", "yes, listening", "yes listening",
+            "okay, standing by", "standing by", "you are in ", "you can tap"
+        )
+        if (echoPhrases.any { normForDedup.contains(it) }) return
         lastHandledText = normForDedup
         lastHandledAtMs = now
 
@@ -428,7 +441,12 @@ class HandsFreeVoiceService : Service() {
                         memory.recordLastApp(app.label)
                         armForAppControl(app.label)
                         if (svc != null) {
-                            handler.postDelayed({ svc.announceAppContext(app.label, app.packageName) }, 1200L)
+                            handler.postDelayed({
+                                runCatching { recognizer?.cancel() }
+                                isListening = false
+                                svc.announceAppContext(app.label, app.packageName)
+                                scheduleRestart(3200L)
+                            }, 1200L)
                         }
                         return true
                     } else {
@@ -445,7 +463,12 @@ class HandsFreeVoiceService : Service() {
                             AppLauncher(this).launch(app)
                             armForAppControl(app.label)
                             if (svc != null) {
-                            handler.postDelayed({ svc.announceAppContext(app.label, app.packageName) }, 1200L)
+                            handler.postDelayed({
+                                runCatching { recognizer?.cancel() }
+                                isListening = false
+                                svc.announceAppContext(app.label, app.packageName)
+                                scheduleRestart(3200L)
+                            }, 1200L)
                         }
                             return true
                         }
