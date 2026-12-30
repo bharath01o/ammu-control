@@ -33,6 +33,27 @@ sealed class VoiceIntent {
     data object ClearReminders : VoiceIntent()
     data object DailyBriefing : VoiceIntent()
     data class ShopOnApp(val platform: String, val query: String) : VoiceIntent()
+    data object FlashlightOn : VoiceIntent()
+    data object FlashlightOff : VoiceIntent()
+    data object VolumeUp : VoiceIntent()
+    data object VolumeDown : VoiceIntent()
+    data object VolumeMute : VoiceIntent()
+    data object VolumeMax : VoiceIntent()
+    data object BatteryStatus : VoiceIntent()
+    data object CurrentTime : VoiceIntent()
+    data object CurrentDate : VoiceIntent()
+    data class SetTimerMinutes(val minutes: Int, val label: String) : VoiceIntent()
+    data object TimeLeftOnTimer : VoiceIntent()
+    data class SetAlarmClock(val hour: Int, val minute: Int, val label: String) : VoiceIntent()
+    data class Calculate(val expression: String) : VoiceIntent()
+    data class LogHabit(val name: String) : VoiceIntent()
+    data object ListHabits : VoiceIntent()
+    data class AddBill(val name: String, val amount: Double) : VoiceIntent()
+    data object ListBills : VoiceIntent()
+    data class SetRoutine(val mode: String) : VoiceIntent()
+    data object ReadClipboard : VoiceIntent()
+    data class TranslatePhrase(val phrase: String, val lang: String) : VoiceIntent()
+    data class SendDraft(val app: String, val contact: String, val message: String) : VoiceIntent()
 
     // Apps, Web & Builders
     data class InstallApp(val appName: String) : VoiceIntent()
@@ -343,6 +364,68 @@ object VoiceCommandParser {
             prefixes = listOf("open ", "launch ", "start app ", "ತೆರೆ ", "ಖೋಲ್ ", "खोलो ", "चालू करो ", "திற ", "తెరువు ", "തുറക്കൂ "),
             suffixes = listOf(" ತೆರೆ", " ತೆರೆಯಿರಿ", " ಓಪನ್ ಮಾಡು", " खोलो", " खोलिए", " ओपन करो", " திற", " திறக்கவும்", " తెరువు", " തുറക്കൂ")
         )?.let { return VoiceIntent.OpenApp(it) }
+
+        // 17z. Jarvis v4.5 Power Pack: Flashlight, Volume, Battery, Time, Timers, Alarms, Calc, Habits, Bills, Routines, Clipboard, Phrasebook, Drafts
+        if (hasAny(norm, "flashlight on", "torch on", "turn on flashlight", "turn on torch", "light on")) return VoiceIntent.FlashlightOn
+        if (hasAny(norm, "flashlight off", "torch off", "turn off flashlight", "turn off torch", "light off")) return VoiceIntent.FlashlightOff
+        if (hasAny(norm, "volume max", "max volume", "full volume")) return VoiceIntent.VolumeMax
+        if (hasAny(norm, "volume up", "increase volume", "louder", "sound up")) return VoiceIntent.VolumeUp
+        if (hasAny(norm, "volume down", "decrease volume", "quieter", "lower volume", "sound down")) return VoiceIntent.VolumeDown
+        if (hasAny(norm, "mute volume", "mute sound", "mute phone", "silence")) return VoiceIntent.VolumeMute
+        if (hasAny(norm, "battery level", "battery percentage", "battery status", "how much battery", "check battery")) return VoiceIntent.BatteryStatus
+        if (hasAny(norm, "what time", "current time", "tell me the time", "time now", "whats the time", "what's the time")) return VoiceIntent.CurrentTime
+        if (hasAny(norm, "what date", "today date", "todays date", "today's date", "what day is it")) return VoiceIntent.CurrentDate
+        if (hasAny(norm, "time left", "how much time left", "timer status")) return VoiceIntent.TimeLeftOnTimer
+        if (hasAny(norm, "what did i copy", "read clipboard", "last copied", "clipboard")) return VoiceIntent.ReadClipboard
+        if (hasAny(norm, "my habits", "list habits", "my streaks", "show habits", "show streaks")) return VoiceIntent.ListHabits
+        if (hasAny(norm, "list bills", "my bills", "show bills")) return VoiceIntent.ListBills
+        if (hasAny(norm, "work mode")) return VoiceIntent.SetRoutine("work")
+        if (hasAny(norm, "night mode")) return VoiceIntent.SetRoutine("night")
+        if (hasAny(norm, "driving mode", "drive mode")) return VoiceIntent.SetRoutine("driving")
+
+        Regex("^(?:remind me|set (?:a )?(?:focus )?timer|timer)\\s+(?:in|for)\\s+(\\d+)\\s*(?:min|mins|minute|minutes)(?:\\s+(?:to|for)\\s+(.+))?$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                val mins = m.groupValues[1].toIntOrNull()
+                if (mins != null && mins > 0) return VoiceIntent.SetTimerMinutes(mins, m.groupValues[2].trim())
+            }
+        Regex("^(?:set (?:an )?alarm(?: for)?|alarm(?: for)?)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?(?:\\s+(?:for|to)\\s+(.+))?$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                var h = m.groupValues[1].toIntOrNull() ?: return@let
+                val min = m.groupValues[2].toIntOrNull() ?: 0
+                val ampm = m.groupValues[3].lowercase(Locale.getDefault())
+                if (ampm == "pm" && h < 12) h += 12
+                if (ampm == "am" && h == 12) h = 0
+                return VoiceIntent.SetAlarmClock(h, min, m.groupValues[4].trim())
+            }
+        Regex("^(?:calculate|calc|what is|convert)\\s+(.+)$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                val expr = m.groupValues[1].trim()
+                if (expr.any { it.isDigit() }) return VoiceIntent.Calculate(expr)
+            }
+        Regex("^(?:done|completed|finished|log habit)\\s+(.+)$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                val hName = m.groupValues[1].trim()
+                if (hName.isNotEmpty() && hName != "with") return VoiceIntent.LogHabit(hName)
+            }
+        Regex("^(?:add|save)\\s+bill\\s+(.+?)(?:\\s+(?:rs\\.?|rupees|₹)?\\s*(\\d+(?:\\.\\d{1,2})?))?$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                val name = m.groupValues[1].trim()
+                val amt = m.groupValues[2].toDoubleOrNull() ?: 0.0
+                if (name.isNotEmpty()) return VoiceIntent.AddBill(name, amt)
+            }
+        Regex("^(?:how to say|translate)\\s+(.+?)\\s+(?:in|to)\\s+(kannada|hindi|tamil|telugu|malayalam)$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                return VoiceIntent.TranslatePhrase(m.groupValues[1].trim(), m.groupValues[2].trim())
+            }
+        Regex("^(?:text|message|send)\\s+(.+?)\\s+(?:on whatsapp|whatsapp)\\s+(.+)$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                return VoiceIntent.SendDraft("whatsapp", m.groupValues[1].trim(), m.groupValues[2].trim())
+            }
+        Regex("^(?:whatsapp|sms|text)\\s+(\\w+)\\s+(.+)$", RegexOption.IGNORE_CASE)
+            .find(norm)?.let { m ->
+                val app = if (norm.startsWith("whatsapp")) "whatsapp" else "sms"
+                return VoiceIntent.SendDraft(app, m.groupValues[1].trim(), m.groupValues[2].trim())
+            }
 
         // 17a. Muse Local Pack: Daily Briefing, Expenses, Subscriptions, Reminders, Quick-Commerce
         if (hasAny(norm, "daily briefing", "morning briefing", "my briefing", "my summary", "give me briefing", "today summary")) {
