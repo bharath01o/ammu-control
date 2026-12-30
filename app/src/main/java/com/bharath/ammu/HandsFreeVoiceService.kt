@@ -32,6 +32,7 @@ class HandsFreeVoiceService : Service() {
         private const val CHANNEL_ID = "ammu_hands_free_voice"
         private const val NOTIF_ID = 4202
         private const val ACTIVE_WINDOW_MS = 8000L
+        private const val APP_CONTROL_WINDOW_MS = 15000L
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -40,6 +41,7 @@ class HandsFreeVoiceService : Service() {
     private var isListening = false
     private var useApiLanguageDetection = true
     private var armedUntilMs = 0L
+    private var activeAppLabel: String? = null
     private var lastHandledText = ""
     private var lastHandledAtMs = 0L
     private lateinit var audioManager: AudioManager
@@ -363,17 +365,51 @@ class HandsFreeVoiceService : Service() {
 
         if (commandText.isNullOrBlank()) return
 
-        armedUntilMs = 0L
+        val lowCmd = commandText.lowercase(Locale.getDefault()).trim()
+        if (lowCmd in setOf("stop listening", "go to sleep", "sleep", "exit control", "stand by", "bye", "bye jarvis", "done")) {
+            disarmControl()
+            QuickControlService.instance?.speakIfEnabled("Okay, standing by")
+            return
+        }
+
+        val wasControllingApp = activeAppLabel != null
         updateNotification("Heard: $commandText")
-        executeTranscript(commandText)
-        handler.postDelayed({
-            if (isRunning && System.currentTimeMillis() > armedUntilMs) {
-                updateNotification("Listening for \"Jarvis\"...")
+        val keepArmed = executeTranscript(commandText)
+        if (keepArmed || wasControllingApp) {
+            val label = activeAppLabel
+            if (label != null) {
+                armedUntilMs = System.currentTimeMillis() + APP_CONTROL_WINDOW_MS
             }
-        }, 2500L)
+        } else {
+            armedUntilMs = 0L
+        }
+
+        handler.postDelayed({
+            if (isRunning) {
+                val label = activeAppLabel
+                if (label != null && System.currentTimeMillis() <= armedUntilMs) {
+                    updateNotification("Controlling $label — speak command...")
+                } else if (System.currentTimeMillis() > armedUntilMs) {
+                    activeAppLabel = null
+                    updateNotification("Listening for \"Jarvis\"...")
+                }
+            }
+        }, 2200L)
     }
 
-    private fun executeTranscript(transcript: String) {
+    private fun armForAppControl(appLabel: String) {
+        activeAppLabel = appLabel
+        armedUntilMs = System.currentTimeMillis() + APP_CONTROL_WINDOW_MS
+        updateNotification("Controlling $appLabel — speak command...")
+    }
+
+    private fun disarmControl() {
+        activeAppLabel = null
+        armedUntilMs = 0L
+        updateNotification("Listening for \"Jarvis\"...")
+    }
+
+    private fun executeTranscript(transcript: String): Boolean {
         val chain = VoiceCommandParser.parseChain(transcript, prefs.getMacros())
         val svc = QuickControlService.instance
         val memory = JarvisMemory(this)
@@ -387,12 +423,14 @@ class HandsFreeVoiceService : Service() {
                     if (app != null) {
                         launcher.launch(app)
                         memory.recordLastApp(app.label)
-                        svc?.speakIfEnabled("Opening ${app.label}")
+                        armForAppControl(app.label)
+                        svc?.speakIfEnabled("Opening ${app.label}. Ready to control it.")
+                        return true
                     } else {
                         launcher.openPlayStoreSearch(single.appName)
                         svc?.speakIfEnabled("Opening Play Store for ${single.appName}")
+                        return false
                     }
-                    return
                 }
                 VoiceIntent.OpenLastApp -> {
                     val last = memory.getLastApp()
@@ -400,51 +438,52 @@ class HandsFreeVoiceService : Service() {
                         val app = AppLauncher(this).findBestMatch(last)
                         if (app != null) {
                             AppLauncher(this).launch(app)
-                            svc?.speakIfEnabled("Opening ${app.label}")
-                            return
+                            armForAppControl(app.label)
+                            svc?.speakIfEnabled("Opening ${app.label}. Ready to control it.")
+                            return true
                         }
                     }
                     svc?.speakIfEnabled("No previous app remembered yet")
-                    return
+                    return false
                 }
                 is VoiceIntent.CallContact -> {
                     val res = phone.callContactOrNumber(single.query)
                     svc?.speakIfEnabled(res.spokenMessage)
                     Toast.makeText(this, res.spokenMessage, Toast.LENGTH_SHORT).show()
-                    return
+                    return false
                 }
                 is VoiceIntent.CallLast -> {
                     val res = phone.callLast(single.filterType)
                     svc?.speakIfEnabled(res.spokenMessage)
                     Toast.makeText(this, res.spokenMessage, Toast.LENGTH_SHORT).show()
-                    return
+                    return false
                 }
                 is VoiceIntent.ReadCallLog -> {
                     val res = phone.readCallLogSummary(single.filterType)
                     svc?.speakIfEnabled(res.spokenMessage)
                     Toast.makeText(this, res.spokenMessage, Toast.LENGTH_LONG).show()
-                    return
+                    return false
                 }
                 VoiceIntent.OpenCallLog -> {
                     val res = phone.openCallLog()
                     svc?.speakIfEnabled(res.spokenMessage)
-                    return
+                    return false
                 }
                 VoiceIntent.AnswerCall -> {
                     val res = phone.answerCall()
                     svc?.speakIfEnabled(res.spokenMessage)
-                    return
+                    return false
                 }
                 VoiceIntent.EndCall -> {
                     val res = phone.endCall()
                     svc?.speakIfEnabled(res.spokenMessage)
-                    return
+                    return false
                 }
                 is VoiceIntent.RememberFact -> {
                     memory.save(single.fact)
                     svc?.speakIfEnabled("Got it. I will remember that.")
                     Toast.makeText(this, "Saved: ${single.fact}", Toast.LENGTH_SHORT).show()
-                    return
+                    return false
                 }
                 is VoiceIntent.RecallMemory -> {
                     val hits = memory.search(single.query)
@@ -452,7 +491,7 @@ class HandsFreeVoiceService : Service() {
                     else hits.first().text
                     svc?.speakIfEnabled(msg)
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                    return
+                    return false
                 }
                 VoiceIntent.ListMemories -> {
                     val all = memory.getAll()
@@ -460,61 +499,61 @@ class HandsFreeVoiceService : Service() {
                     else "I remember: " + all.take(5).joinToString(". ") { it.text }
                     svc?.speakIfEnabled(msg)
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                    return
+                    return false
                 }
                 is VoiceIntent.ForgetMemory -> {
                     val removed = memory.forget(single.query)
                     val msg = if (removed > 0) "Forgot $removed memory item." else "Nothing found matching ${single.query}."
                     svc?.speakIfEnabled(msg)
                     Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                    return
+                    return false
                 }
                 VoiceIntent.ClearMemories -> {
                     memory.clearAll()
                     svc?.speakIfEnabled("Cleared all saved memories.")
                     Toast.makeText(this, "Cleared all memories", Toast.LENGTH_SHORT).show()
-                    return
+                    return false
                 }
                 is VoiceIntent.InstallApp -> {
                     AppLauncher(this).openPlayStoreSearch(single.appName)
-                    return
+                    return false
                 }
                 is VoiceIntent.OpenWebsite -> {
                     AppLauncher(this).openUrl(single.url)
-                    return
+                    return false
                 }
                 is VoiceIntent.SearchFDroid -> {
                     AppLauncher(this).openFDroidSearch(single.query)
-                    return
+                    return false
                 }
                 is VoiceIntent.SearchGitHub -> {
                     AppLauncher(this).openGitHubSearch(single.query)
-                    return
+                    return false
                 }
                 VoiceIntent.OpenUnknownSourcesSettings -> {
                     AppLauncher(this).openUnknownSourcesSettings()
-                    return
+                    return false
                 }
                 is VoiceIntent.BuildWebsite -> {
                     val site = SiteBuilderEngine.generateAndSave(this, single.description)
                     SiteBuilderEngine.openInBrowser(this, site.file)
                     svc?.speakIfEnabled("Built your ${site.templateName}")
-                    return
+                    return false
                 }
                 is VoiceIntent.BuildApp -> {
                     val launcher = AppLauncher(this)
                     val editor = launcher.findCodeEditorApp()
                     if (editor != null) launcher.launch(editor)
                     else launcher.openPlayStoreSearch("Acode code editor")
-                    return
+                    return false
                 }
                 VoiceIntent.EnableDock -> {
                     ContextCompat.startForegroundService(this, Intent(this, FloatingOverlayService::class.java))
-                    return
+                    return false
                 }
                 VoiceIntent.DisableDock -> {
                     stopService(Intent(this, FloatingOverlayService::class.java))
-                    return
+                    return false
                 }
                 else -> Unit
             }
@@ -522,9 +561,16 @@ class HandsFreeVoiceService : Service() {
 
         if (svc == null) {
             Toast.makeText(this, "Enable Accessibility Service first for screen controls", Toast.LENGTH_SHORT).show()
-            return
+            return false
+        }
+        val closing = chain.any {
+            it is VoiceIntent.CloseApp || it is VoiceIntent.CloseCurrentApp || it is VoiceIntent.CloseAllApps
+        }
+        if (closing) {
+            disarmControl()
         }
         svc.runVoiceChain(chain)
+        return !closing && activeAppLabel != null
     }
 
     private fun createNotificationChannel() {
