@@ -172,6 +172,55 @@ class QuickControlService : AccessibilityService() {
         return ok
     }
 
+    fun searchInCurrentApp(query: String): Boolean {
+        val clean = query.trim()
+        if (clean.isEmpty()) return false
+        if (isUpiBlocked()) {
+            recordLog("Blocked search on UPI app", false)
+            return false
+        }
+        speakIfEnabled("Searching for $clean")
+
+        // If an input box is already visible/focused, type directly
+        val alreadyFocused = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
+        if (alreadyFocused != null && alreadyFocused.isEditable) {
+            val typed = textEntry.typeIntoFocused(clean)
+            handler.postDelayed({
+                if (!textEntry.pressEnterOrSend()) {
+                    clickButtonByLabel("search")
+                }
+            }, 300L)
+            recordLog("Search ($clean)", typed)
+            return typed
+        }
+
+        // Otherwise tap the app's search icon/bar first, then type and submit
+        val searchCandidates = listOf("search youtube", "search whatsapp", "ask meta ai or search", "search", "find")
+        var tapped = false
+        for (candidate in searchCandidates) {
+            if (clickButtonByLabel(candidate)) {
+                tapped = true
+                break
+            }
+        }
+        if (tapped) {
+            handler.postDelayed({
+                val typed = textEntry.typeIntoFocused(clean)
+                handler.postDelayed({
+                    if (!textEntry.pressEnterOrSend()) {
+                        clickButtonByLabel("search")
+                    }
+                }, 320L)
+                recordLog("Search ($clean)", typed)
+            }, 550L)
+            return true
+        }
+
+        recordLog("Search box not found", false)
+        speakIfEnabled("Could not find a search button on this screen")
+        return false
+    }
+
     fun typeIntoFocusedField(text: String): Boolean {
         if (isUpiBlocked()) {
             recordLog("Blocked typing on UPI app", false)
@@ -383,6 +432,10 @@ class QuickControlService : AccessibilityService() {
                         handler.postDelayed({ stepNext() }, 350L)
                     }
                     return
+                }
+                is VoiceIntent.SearchInApp -> {
+                    searchInCurrentApp(cmd.query)
+                    delayMs = 1300L
                 }
                 is VoiceIntent.ClickLabel -> {
                     clickButtonByLabel(cmd.label)
