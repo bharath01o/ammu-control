@@ -145,8 +145,12 @@ class HandsFreeVoiceService : Service() {
                         }
                         SpeechRecognizer.ERROR_NO_MATCH,
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                            muteChimeTemporarily(450L)
-                            scheduleRestart(750L)
+                            if (audioManager.isMusicActive && System.currentTimeMillis() > armedUntilMs) {
+                                scheduleRestart(1500L)
+                            } else {
+                                muteChimeTemporarily(450L)
+                                scheduleRestart(750L)
+                            }
                         }
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
                         SpeechRecognizer.ERROR_AUDIO -> {
@@ -195,7 +199,8 @@ class HandsFreeVoiceService : Service() {
                             processSpokenPhrase(chosen)
                         }
                     }
-                    scheduleRestart(650L)
+                    val nextDelay = if (audioManager.isMusicActive && System.currentTimeMillis() > armedUntilMs) 1500L else 650L
+                    scheduleRestart(nextDelay)
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) = Unit
@@ -212,6 +217,8 @@ class HandsFreeVoiceService : Service() {
     }
 
     private fun muteChimeTemporarily(durationMs: Long) {
+        // Never mute/unmute streams while video or music is playing (prevents audio ducking/pauses)
+        if (audioManager.isMusicActive) return
         handler.removeCallbacks(unmuteRunnable)
         val streams = buildList {
             add(AudioManager.STREAM_NOTIFICATION)
@@ -257,6 +264,13 @@ class HandsFreeVoiceService : Service() {
         val speakRemaining = (QuickControlService.speakingUntilMs + 600L) - System.currentTimeMillis()
         if (speakRemaining > 0L) {
             scheduleRestart(speakRemaining.coerceAtLeast(350L))
+            return
+        }
+        // Do NOT start SpeechRecognizer while video/music is playing and Jarvis is idle.
+        // Android's SpeechRecognizer steals audio focus and mutes/pauses video sound on every cycle.
+        if (audioManager.isMusicActive && System.currentTimeMillis() > armedUntilMs) {
+            unmuteChimeStreams()
+            scheduleRestart(1500L)
             return
         }
         val rec = recognizer ?: run {
