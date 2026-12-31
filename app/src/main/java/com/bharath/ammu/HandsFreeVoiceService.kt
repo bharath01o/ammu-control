@@ -580,6 +580,8 @@ class HandsFreeVoiceService : Service() {
                 is VoiceIntent.AddBill -> { val m = device.addBill(single.name, single.amount); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
                 VoiceIntent.ListBills -> { val m = device.listBills(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
                 is VoiceIntent.SetRoutine -> { val m = device.applyRoutine(single.mode); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); return false }
+                VoiceIntent.ReadNotifications -> { val m = JarvisNotificationService.buildSummary(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
+                VoiceIntent.ClearNotifications -> { val m = JarvisNotificationService.clear(); svc?.speakIfEnabled(m); return false }
                 VoiceIntent.ReadClipboard -> { val m = device.readClipboard(); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
                 is VoiceIntent.TranslatePhrase -> { val m = device.translatePhrase(single.phrase, single.lang); svc?.speakIfEnabled(m); Toast.makeText(this, m, Toast.LENGTH_LONG).show(); return false }
                 is VoiceIntent.SendDraft -> { val m = device.openQuickSendDraft(single.app, single.contact, single.message); svc?.speakIfEnabled(m); return false }
