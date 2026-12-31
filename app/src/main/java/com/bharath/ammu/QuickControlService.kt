@@ -441,6 +441,8 @@ class QuickControlService : AccessibilityService() {
                 is VoiceIntent.AddBill -> { speakIfEnabled(JarvisDevicePack(this).addBill(cmd.name, cmd.amount)); delayMs = 700L }
                 VoiceIntent.ListBills -> { speakIfEnabled(JarvisDevicePack(this).listBills()); delayMs = 900L }
                 is VoiceIntent.SetRoutine -> { speakIfEnabled(JarvisDevicePack(this).applyRoutine(cmd.mode)); delayMs = 700L }
+                VoiceIntent.ReadNotifications -> { speakIfEnabled(JarvisNotificationService.buildSummary()); delayMs = 1000L }
+                VoiceIntent.ClearNotifications -> { speakIfEnabled(JarvisNotificationService.clear()); delayMs = 500L }
                 VoiceIntent.ReadClipboard -> { speakIfEnabled(JarvisDevicePack(this).readClipboard()); delayMs = 800L }
                 is VoiceIntent.TranslatePhrase -> { speakIfEnabled(JarvisDevicePack(this).translatePhrase(cmd.phrase, cmd.lang)); delayMs = 800L }
                 is VoiceIntent.SendDraft -> { speakIfEnabled(JarvisDevicePack(this).openQuickSendDraft(cmd.app, cmd.contact, cmd.message)); delayMs = 800L }
