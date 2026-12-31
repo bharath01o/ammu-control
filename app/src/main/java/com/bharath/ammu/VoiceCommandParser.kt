@@ -52,6 +52,8 @@ sealed class VoiceIntent {
     data object ListBills : VoiceIntent()
     data class SetRoutine(val mode: String) : VoiceIntent()
     data object ReadClipboard : VoiceIntent()
+    data object ReadNotifications : VoiceIntent()
+    data object ClearNotifications : VoiceIntent()
     data class TranslatePhrase(val phrase: String, val lang: String) : VoiceIntent()
     data class SendDraft(val app: String, val contact: String, val message: String) : VoiceIntent()
 
@@ -377,6 +379,8 @@ object VoiceCommandParser {
         if (hasAny(norm, "what date", "today date", "todays date", "today's date", "what day is it")) return VoiceIntent.CurrentDate
         if (hasAny(norm, "time left", "how much time left", "timer status")) return VoiceIntent.TimeLeftOnTimer
         if (hasAny(norm, "what did i copy", "read clipboard", "last copied", "clipboard")) return VoiceIntent.ReadClipboard
+        if (hasAny(norm, "clear notifications", "clear notification list")) return VoiceIntent.ClearNotifications
+        if (hasAny(norm, "read notifications", "my notifications", "check notifications", "latest notifications", "new notifications", "any notifications")) return VoiceIntent.ReadNotifications
         if (hasAny(norm, "my habits", "list habits", "my streaks", "show habits", "show streaks")) return VoiceIntent.ListHabits
         if (hasAny(norm, "list bills", "my bills", "show bills")) return VoiceIntent.ListBills
         if (hasAny(norm, "work mode")) return VoiceIntent.SetRoutine("work")
